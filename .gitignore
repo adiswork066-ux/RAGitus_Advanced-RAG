@@ -1,0 +1,40 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Data — PDFs and parse cache (too large for GitHub)
+data/pdfs/*.pdf
+data/pdfs/*.cache.json
+
+# Vector store (rebuilt on first run)
+vectorstore/chroma_db/
+vectorstore/tables.db
+
+# BM25 caches
+retrieval/bm25_*.pkl
+
+# Logs
+logs/
+
+# Evaluation results
+# evaluation/eval_results.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+ragas-env/

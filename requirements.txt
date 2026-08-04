@@ -1,0 +1,38 @@
+# PDF Parsing
+docling
+pymupdf
+pymupdf4llm
+pytesseract
+Pillow
+
+# Core
+langchain
+langchain-community
+chromadb
+sentence-transformers
+
+# Sparse search
+rank_bm25
+
+# Reranking
+flashrank
+
+# LLM / Embeddings
+ollama
+
+# API
+fastapi
+uvicorn
+
+# UI
+streamlit
+
+# Evaluation
+ragas
+
+# Logging
+loguru
+
+# Utilities
+python-dotenv
+tqdm

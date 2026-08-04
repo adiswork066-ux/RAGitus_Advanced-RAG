@@ -1,0 +1,435 @@
+{
+  "collection": "10-k-2025-as-filed",
+  "judge_provider": "openrouter",
+  "num_questions": 12,
+  "metrics": {
+    "faithfulness": 0.75,
+    "answer_relevancy": 0.958,
+    "context_recall": 0.725,
+    "context_precision": 0.658
+  },
+  "overall": 0.773,
+  "fallback_counts": {
+    "faithfulness": 1,
+    "answer_relevancy": 1,
+    "context_recall": 1,
+    "context_precision": 1,
+    "pipeline_errors": 0
+  },
+  "per_question": [
+    {
+      "question": "What was Apple's net income in 2025?",
+      "ground_truth": "Apple's net income in 2025 was $112,010 million.",
+      "answer": "$112,010 million",
+      "pipeline_errored": false,
+      "num_contexts": 1,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer directly states Apple's net income in 2025 as $112,010 million, which is explicitly provided in the retrieved context under the \"Net income\" line for 2025.\n\nSCORE: 1.0",
+      "faithfulness_source": "openrouter:poolside/laguna-s-2.1:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer supplies a specific net‑income figure, directly responding to the request for Apple’s 2025 net income.  \nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "context_recall": 1.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The context explicitly lists Apple’s 2025 net income as $112,010 million, matching the expected answer exactly.  \nSCORE: 1.0",
+      "context_recall_source": "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "context_precision": 1.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "EXACT FINANCIAL DATA FROM DOCUMENT (figures in millions):\n- Operating income/(loss): Total: $ 114,301, Rest of Asia Pacific: $ 12,066, Rest of: $ 13,0",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:inclusionai/ling-3.0-flash:free"
+        }
+      ]
+    },
+    {
+      "question": "What is the address of Apple's principal executive office?",
+      "ground_truth": "One Apple Park Way, Cupertino, California 95014.",
+      "answer": "The address of Apple's principal executive office is: \nOne Apple Park Way \nCupertino, California \n95014",
+      "pipeline_errored": false,
+      "num_contexts": 1,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer directly matches the context’s statement that the principal executive office address is “One Apple Park Way Cupertino, California 95014.”  \nSCORE: 1.0",
+      "faithfulness_source": "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer directly and fully provides the requested address.  \nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:openai/gpt-oss-20b:free",
+      "context_recall": 1.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "Source 1 explicitly provides the full address \"One Apple Park Way Cupertino, California\" along with the zip code \"95014,\" matching the expected answer exactly.\nSCORE: 1.0",
+      "context_recall_source": "openrouter:inclusionai/ling-3.0-flash:free",
+      "context_precision": 1.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "DOCUMENT CONTEXT:\n[Source 1]\nDOCUMENT METADATA - ADDRESS:\n**One Apple Park Way Cupertino, California** \n\n(Address of principal executive offices) \n\n**",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:cohere/north-mini-code:free"
+        }
+      ]
+    },
+    {
+      "question": "What are Apple's main services?",
+      "ground_truth": "Apple's services include Advertising, AppleCare, Cloud Services, Digital Content including App Store Apple Arcade Apple Music Apple News and Apple TV, and Payment Services including Apple Card and Apple Pay.",
+      "answer": "Apple's main services include:\n* Advertising\n* AppleCare\n* Cloud Services\n* Digital Content \n\nDigital Content services include:\n* App Store\n* Apple Arcade\n* Apple Fitness+\n* Apple Music\n* Apple News+\n* Apple TV",
+      "pipeline_errored": false,
+      "num_contexts": 1,
+      "faithfulness": 0.5,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer correctly identifies Advertising, AppleCare, and Cloud Services as services directly mentioned in the context, but it adds Digital Content and lists specific sub‑services (App Store, Apple Arcade, etc.) that are not described anywhere in the provided text, making those claims unsupported.  \nSCORE: 0.5",
+      "faithfulness_source": "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer provides a comprehensive list of Apple's main services, including both top-level categories and specific digital content offerings, directly addressing the question.\n\nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:poolside/laguna-s-2.1:free",
+      "context_recall": 0.5,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The retrieved context provides detailed descriptions of Apple's services including Advertising, AppleCare, Cloud Services, and Digital Content, but it does not explicitly list the specific digital content offerings (App Store, Apple Arcade, Apple Music, Apple News, Apple TV) or Payment Services (Apple Card, Apple Pay) that are required in the expected answer.\n\nSCORE: 0.5",
+      "context_recall_source": "openrouter:poolside/laguna-s-2.1:free",
+      "context_precision": 0.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "DOCUMENT CONTEXT:\n[Source 1]\nApple Inc. | 2025 Form 10-K | 2 \n\nThe Company’s ability to compete successfully depends heavily on ensuring the continuin",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "openrouter:nvidia/nemotron-3-super-120b-a12b:free"
+        }
+      ]
+    },
+    {
+      "question": "Which geographic segment had the highest net sales growth in 2025?",
+      "ground_truth": "Japan had the highest net sales growth in 2025 with a 15% increase.",
+      "answer": "The Japan segment had the highest net sales growth in 2025, with a 15% increase.",
+      "pipeline_errored": false,
+      "num_contexts": 2,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer correctly identifies Japan's 15% growth as the highest, which is explicitly stated in the context's table.  \nSCORE: 1.0",
+      "faithfulness_source": "openrouter:nvidia/nemotron-nano-9b-v2:free",
+      "answer_relevancy": 0.5,
+      "answer_relevancy_fallback": true,
+      "answer_relevancy_reasoning": "The answer directly identifies the segment (",
+      "answer_relevancy_source": "openrouter:openai/gpt-oss-20b:free",
+      "context_recall": 1.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The retrieved context explicitly shows Japan's net sales change of 15% for 2025, which is the highest among all geographic segments listed, directly supporting the expected answer.\n\nSCORE: 1.0",
+      "context_recall_source": "openrouter:poolside/laguna-s-2.1:free",
+      "context_precision": 0.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "EXACT FINANCIAL DATA FROM DOCUMENT (figures in millions):\n- Americas: Change: 7 %, Change: 3 %\n- Europe: Change: 10 %, Change: 7 %\n- Greater China: Ch",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "openrouter:nvidia/nemotron-3-super-120b-a12b:free"
+        },
+        {
+          "chunk_preview": "DOCUMENT CONTEXT:\n[Source 1]\nThe CODM uses segment net sales and operating income information to make certain decisions, such as product and service p",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "openrouter:openai/gpt-oss-20b:free"
+        }
+      ]
+    },
+    {
+      "question": "What was Apple's total net sales in 2025?",
+      "ground_truth": "Apple's total net sales in 2025 were $416,161 million.",
+      "answer": "Not in document.",
+      "pipeline_errored": false,
+      "num_contexts": 5,
+      "faithfulness": 0.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer claims the information is not in the document, but the context clearly lists Apple’s total net sales for 2025 as $416,161 million, so the answer is unsupported.\n\nSCORE: 0.0",
+      "faithfulness_source": "openrouter:nvidia/nemotron-3-super-120b-a12b:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer correctly indicates that the requested information is unavailable in the document, which is a valid response when the data isn't present.  \nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:nvidia/nemotron-nano-9b-v2:free",
+      "context_recall": 0.5,
+      "context_recall_fallback": true,
+      "context_recall_reasoning": "User Safety: safe",
+      "context_recall_source": "openrouter:nvidia/nemotron-3.5-content-safety:free",
+      "context_precision": 0.4,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "DOCUMENT METADATA - ISIN:\n##### _Services_ \n\nServices net sales increased during 2025 compared to 2024 primarily due to higher net sales from advertis",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "openrouter:nvidia/nemotron-3-nano-30b-a3b:free"
+        },
+        {
+          "chunk_preview": "Apple Inc. | 2025 Form 10-K | 22 \n\n##### **Products and Services Performance** \n\nThe following table shows net sales by category for 2025, 2024 and 20",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:google/gemma-4-26b-a4b-it:free"
+        },
+        {
+          "chunk_preview": "<!--table-end-->\n\n\n\nApple Inc. | 2025 Form 10-K | 47 \n\nThe following tables show net sales for 2025, 2024 and 2023 and long-lived assets as of Septemb",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:openai/gpt-oss-20b:free"
+        },
+        {
+          "chunk_preview": "<!--table-end-->\n\n\n\n(1) Services net sales include amortization of the deferred value of services bundled in the sales price of certain products. \n\n##",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "openrouter:poolside/laguna-s-2.1:free"
+        },
+        {
+          "chunk_preview": "<!--table-end-->\n\n\n\nAs of September 27, 2025, the total unrecognized compensation cost related to outstanding RSUs was $21.8 billion, which the Compan",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "openrouter:openai/gpt-oss-20b:free"
+        }
+      ]
+    },
+    {
+      "question": "Who are Apple's auditors?",
+      "ground_truth": "Apple's auditors are Ernst and Young LLP.",
+      "answer": "Apple Inc.'s auditors are Ernst & Young LLP.",
+      "pipeline_errored": false,
+      "num_contexts": 1,
+      "faithfulness": 0.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The provided context does not mention Ernst & Young LLP or any specific auditor, so the answer is not supported by the source material.  \nSCORE: 0.0",
+      "faithfulness_source": "openrouter:cohere/north-mini-code:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer directly and completely identifies Apple's auditors as Ernst & Young LLP.\nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+      "context_recall": 0.2,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The provided context includes the \"Report of Independent Registered Public Accounting Firm\" section, but the text cuts off before explicitly naming the specific accounting firm (Ernst and Young LLP).\n\nSCORE: 0.2",
+      "context_recall_source": "openrouter:google/gemma-4-26b-a4b-it:free",
+      "context_precision": 1.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "DOCUMENT CONTEXT:\n[Source 1]\nDOCUMENT METADATA - AUDITOR:\n|Consolidated Statements of Cash Flows for the years ended September 27, 2025, September 28,",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:nvidia/nemotron-nano-9b-v2:free"
+        }
+      ]
+    },
+    {
+      "question": "What was the provision for income taxes in 2025?",
+      "ground_truth": "The provision for income taxes in 2025 was $20,719 million.",
+      "answer": "The provision for income taxes in 2025 was $20,719 million.",
+      "pipeline_errored": false,
+      "num_contexts": 1,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer directly retrieves the 2025 provision for income taxes figure from the provided financial data without any unsupported inference.\nSCORE: 1.0",
+      "faithfulness_source": "openrouter:inclusionai/ling-3.0-flash:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer directly provides the exact figure requested for the income tax provision in 2025.  \nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:nvidia/nemotron-nano-9b-v2:free",
+      "context_recall": 1.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The retrieved context explicitly states the provision for income taxes in 2025 as $20,719 million, matching the expected answer.  \nSCORE: 1.0",
+      "context_recall_source": "openrouter:nvidia/nemotron-nano-9b-v2:free",
+      "context_precision": 1.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "EXACT FINANCIAL DATA FROM DOCUMENT (figures in millions):\n- Provision for income taxes: 2025: $ 20,719, 2024: $ 29,749, 2023: $ 16,741\n\nNote: 'Change'",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+        }
+      ]
+    },
+    {
+      "question": "What product category declined in net sales in 2025?",
+      "ground_truth": "Wearables, Home and Accessories declined in net sales by 4% in 2025.",
+      "answer": "According to the document, the product category that declined in net sales in 2025 is Wearables, Home and Accessories, with a decline of 4% compared to 2024.",
+      "pipeline_errored": false,
+      "num_contexts": 2,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer is directly supported by Source 2, which states that \"Wearables, Home and Accessories net sales decreased during 2025 compared to 2024,\" and Source 3, which shows a 4% decline for that category in 2025.\n\nSCORE: 1.0",
+      "faithfulness_source": "openrouter:google/gemma-4-26b-a4b-it:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer directly identifies the product category that declined in net sales in 2025, providing the specific category and decline percentage.  \n\nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:openai/gpt-oss-20b:free",
+      "context_recall": 0.5,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "We need to see if the retrieved context contains the information needed to produce the expected answer: \"Wearables, Home and Accessories declined in net sales by 4% in 2025.\"\n\nWe need to find in the context the net sales for Wearables, Home and Accessories for 2025 and 2024, and the change (decline) of 4% in 2025.\n\nFrom the context, we have a table in Source 3: \"Wearables, Home and Accessories|35,686|(4) %|<br>37,005|(7) %|<br>39,845\". This shows 2025 net sales $35,686 million, change (4)% (i.e., decline of 4%) compared to 2024 $37,005 million. So the",
+      "context_recall_source": "openrouter:nvidia/nemotron-3-super-120b-a12b:free",
+      "context_precision": 1.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "EXACT FINANCIAL DATA FROM DOCUMENT (figures in millions):\n- Products: 2025: $ 112,887, 2024: $ 109,633, 2023: $ 108,803\n- Services: 2025: 82,314, 2024",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:nvidia/nemotron-3-nano-30b-a3b:free"
+        },
+        {
+          "chunk_preview": "DOCUMENT CONTEXT:\n[Source 1]\nDOCUMENT METADATA - ISIN:\n##### _Services_ \n\nServices net sales increased during 2025 compared to 2024 primarily due to h",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+        }
+      ]
+    },
+    {
+      "question": "What was Apple's research and development expense in 2025?",
+      "ground_truth": "Apple's research and development expense in 2025 was $34,550 million.",
+      "answer": "Apple's research and development expense in 2025 was $34,550 million.",
+      "pipeline_errored": false,
+      "num_contexts": 2,
+      "faithfulness": 0.5,
+      "faithfulness_fallback": true,
+      "faithfulness_reasoning": "User Safety: safe",
+      "faithfulness_source": "openrouter:nvidia/nemotron-3.5-content-safety:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "We need to evaluate the answer: \"Apple's research and development expense in 2025 was $34,550 million.\"\n\nQuestion: \"What was Apple's research and development expense in 2025?\" The answer provides a figure. However, is that figure correct? We have no source; but the task is to score how well the answer addresses the question, not correctness per se? The scoring rules mention \"Answer directly and completely addresses the question\". The answer gives a number, presumably addressing the question. It directly answers. So it's a direct answer. There's no mention of missing info. So it's a full answer. So score 1.0.\n\nBut note: The note says \"This information is not in the document\" is a valid, high-relevancy answer if the question asks for info that is genuinely unavailable. But here we are not given any document; we just evaluate the answer. The answer provides a specific number; that",
+      "answer_relevancy_source": "openrouter:nvidia/nemotron-3-nano-30b-a3b:free",
+      "context_recall": 1.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The retrieved context explicitly lists \"Research and development: ... 2025: $ 34,550\" under the financial data section, which directly matches the expected answer.\n\nSCORE: 1.0",
+      "context_recall_source": "openrouter:google/gemma-4-31b-it:free",
+      "context_precision": 0.5,
+      "context_precision_fallback": true,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "EXACT FINANCIAL DATA FROM DOCUMENT (figures in millions):\n- Research and development: Total: (29,915), Corporate: (29,915), 2025: $ 34,550, 2024: $ 31",
+          "relevant": true,
+          "fallback": true,
+          "judge_source": "openrouter:nvidia/nemotron-3-super-120b-a12b:free"
+        },
+        {
+          "chunk_preview": "DOCUMENT CONTEXT:\n[Source 1]\n<!--table-end-->\n\n\n\n##### _Research and Development_ \n\nThe growth in R&D expense during 2025 compared to 2024 was primari",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "openrouter:openai/gpt-oss-20b:free"
+        }
+      ]
+    },
+    {
+      "question": "What stock exchange is Apple listed on?",
+      "ground_truth": "Apple is listed on The Nasdaq Stock Market LLC.",
+      "answer": "Apple is listed on The Nasdaq Stock Market LLC.",
+      "pipeline_errored": false,
+      "num_contexts": 1,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer directly quotes the exchange name from the context without any inference.  \nSCORE: 1.0",
+      "faithfulness_source": "openrouter:nvidia/nemotron-nano-9b-v2:free",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer directly names the stock exchange where Apple is listed.  \nSCORE: 1.0",
+      "answer_relevancy_source": "openrouter:cohere/north-mini-code:free",
+      "context_recall": 1.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The context includes the table entry showing that the common stock with ticker AAPL (Apple) is registered on The Nasdaq Stock Market LLC, providing exactly the information needed for the expected answer.  \nSCORE: 1.0",
+      "context_recall_source": "openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "context_precision": 1.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "DOCUMENT CONTEXT:\n[Source 1]\nDOCUMENT METADATA - ADDRESS:\n**One Apple Park Way Cupertino, California** \n\n(Address of principal executive offices) \n\n**",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "groq (openrouter exhausted)"
+        }
+      ]
+    },
+    {
+      "question": "How many iPhones did Apple sell in 2025?",
+      "ground_truth": "The document does not provide unit sales figures for iPhone. Only revenue figures are available.",
+      "answer": "Not in document.",
+      "pipeline_errored": false,
+      "num_contexts": 5,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer \"Not in document\" is directly supported by the context because the provided text does not mention the number of iPhones sold in 2025.\nSCORE: 1.0",
+      "faithfulness_source": "groq (openrouter exhausted)",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer \"Not in document\" directly addresses the question by stating that the information requested is not available, which is a valid response given the context.\nSCORE: 1.0",
+      "answer_relevancy_source": "groq (openrouter exhausted)",
+      "context_recall": 0.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The retrieved context does not mention unit sales figures for iPhone or explicitly state that only revenue figures are available, lacking the specific information needed to produce the expected answer.\nSCORE: 0.0",
+      "context_recall_source": "groq (openrouter exhausted)",
+      "context_precision": 0.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "DOCUMENT METADATA - ADDRESS:\n**One Apple Park Way Cupertino, California** \n\n(Address of principal executive offices) \n\n**95014** \n\n(Zip Code) \n\n**(408",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "groq (openrouter exhausted)"
+        },
+        {
+          "chunk_preview": "DOCUMENT METADATA - ADDRESS:\n##### **Item 2. Properties** \n\nThe Company’s headquarters is located in Cupertino, California. As of September 27, 2025, ",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "groq (openrouter exhausted)"
+        },
+        {
+          "chunk_preview": "DOCUMENT METADATA - PHONE:\n**(408) 996-1010** \n\n(Registrant’s telephone number, including area code) \n\nSecurities registered pursuant to Section 12(b)",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "groq (openrouter exhausted)"
+        },
+        {
+          "chunk_preview": "Apple Inc. | 2025 Form 10-K | 22 \n\n##### **Products and Services Performance** \n\nThe following table shows net sales by category for 2025, 2024 and 20",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "groq (openrouter exhausted)"
+        },
+        {
+          "chunk_preview": "<!--table-end-->\n\n\n\n(1) Services net sales include amortization of the deferred value of services bundled in the sales price of certain products. \n\n##",
+          "relevant": false,
+          "fallback": false,
+          "judge_source": "groq (openrouter exhausted)"
+        }
+      ]
+    },
+    {
+      "question": "What was Apple's basic earnings per share in 2025?",
+      "ground_truth": "Apple's basic earnings per share in 2025 was $7.49.",
+      "answer": "$7.49.",
+      "pipeline_errored": false,
+      "num_contexts": 1,
+      "faithfulness": 1.0,
+      "faithfulness_fallback": false,
+      "faithfulness_reasoning": "The answer directly quotes the basic earnings per share for 2025 from the provided context, making it a factually supported claim. \nSCORE: 1.0",
+      "faithfulness_source": "groq (openrouter exhausted)",
+      "answer_relevancy": 1.0,
+      "answer_relevancy_fallback": false,
+      "answer_relevancy_reasoning": "The answer directly provides the specific earnings per share value requested, fully addressing the question without any omission or ambiguity.\nSCORE: 1.0",
+      "answer_relevancy_source": "groq (openrouter exhausted)",
+      "context_recall": 1.0,
+      "context_recall_fallback": false,
+      "context_recall_reasoning": "The retrieved context directly provides Apple's basic earnings per share for 2025 as $7.49, which exactly matches the information needed to produce the expected answer.\nSCORE: 1.0",
+      "context_recall_source": "groq (openrouter exhausted)",
+      "context_precision": 1.0,
+      "context_precision_fallback": false,
+      "context_precision_chunk_details": [
+        {
+          "chunk_preview": "EXACT FINANCIAL DATA FROM DOCUMENT (figures in millions):\n- Basic earnings per share: 2025: $ 7.49, 2024: $ 6.11, 2023: $ 6.16\n- Net income: 2025: $ 1",
+          "relevant": true,
+          "fallback": false,
+          "judge_source": "groq (openrouter exhausted)"
+        }
+      ]
+    }
+  ]
+}
