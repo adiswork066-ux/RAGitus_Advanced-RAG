@@ -159,8 +159,8 @@ advanced-rag/
 
 **1. Clone and install**
 ```bash
-git clone https://github.com/adiswork066-ux/RAGitus---Advance-RAG.git
-cd RAGitus---Advance-RAG
+git clone https://github.com/adiswork066-ux/RAGitus_Advanced-RAG.git
+cd RAGitus_Advanced-RAG
 pip install -r requirements.txt
 ```
 
