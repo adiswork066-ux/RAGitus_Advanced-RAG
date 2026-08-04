@@ -14,35 +14,36 @@ Supports financial reports, legal documents, research papers, and any text-based
 
 ## Architecture
 
+```
 PDF Upload
-↓
+    ↓
 Smart Parsing (PyMuPDF4LLM + Tesseract OCR fallback)
-↓
+    ↓
 Semantic Chunking + Metadata Extraction
-↓
+    ↓
 Dual Indexing:
 ├── ChromaDB (dense vector embeddings via mxbai-embed-large)
 ├── BM25 (sparse keyword index)
 └── SQLite (structured table extraction with year normalization)
-↓
+    ↓
 Query Processing:
 ├── Rule-based classifier (structured / unstructured / hybrid)
 ├── Query rewriting + expansion (single Groq call)
 └── HyDE (Hypothetical Document Embeddings for short queries)
-↓
+    ↓
 Hybrid Retrieval:
 ├── Dense search (ChromaDB)
 ├── Sparse search (BM25)
 ├── Keyword fallback (financial terms)
 ├── Metadata injection (cover page, address, auditors)
 └── Reciprocal Rank Fusion (RRF)
-↓
+    ↓
 Reranking (FlashRank cross-encoder) + CRAG scoring
-↓
+    ↓
 LLM Generation (Groq Llama 3.3 70B) with streaming
-↓
+    ↓
 Streamlit UI with conversation memory
-
+```
 
 ---
 
@@ -120,31 +121,32 @@ Evaluation methodology: custom LLM-as-judge harness (`evaluation/ragas_eval.py`)
 
 ## Project Structure
 
+```
 advanced-rag/
 ├── ingestion/
-│ ├── parser.py # PDF parsing with OCR fallback + caching
-│ ├── chunker.py # Semantic chunking + metadata extraction
-│ ├── embedder.py # ChromaDB embedding + storage
-│ └── table_extractor.py # SQLite table extraction + querying
+│   ├── parser.py          # PDF parsing with OCR fallback + caching
+│   ├── chunker.py         # Semantic chunking + metadata extraction
+│   ├── embedder.py        # ChromaDB embedding + storage
+│   └── table_extractor.py # SQLite table extraction + querying
 ├── retrieval/
-│ └── retriever.py # Hybrid search + HyDE + CRAG + RRF
+│   └── retriever.py       # Hybrid search + HyDE + CRAG + RRF
 ├── llm/
-│ ├── classifier.py # Rule-based query classifier
-│ └── generator.py # Context builder + streaming generator
+│   ├── classifier.py      # Rule-based query classifier
+│   └── generator.py       # Context builder + streaming generator
 ├── api/
-│ └── main.py # FastAPI endpoints
+│   └── main.py            # FastAPI endpoints
 ├── ui/
-│ └── app.py # Streamlit interface
+│   └── app.py             # Streamlit interface
 ├── evaluation/
-│ ├── ragas_eval.py # Custom LLM-as-judge evaluation harness
-│ └── eval_results.json # Full per-question evaluation results
+│   ├── ragas_eval.py      # Custom LLM-as-judge evaluation harness
+│   └── eval_results.json  # Full per-question evaluation results
 ├── vectorstore/
-│ ├── chroma_db/ # ChromaDB persistent storage
-│ └── tables.db # SQLite structured data
-├── data/pdfs/ # PDF storage + parse cache
-├── logs/ # Loguru logs per component
-└── config.py # Central configuration
-
+│   ├── chroma_db/         # ChromaDB persistent storage
+│   └── tables.db          # SQLite structured data
+├── data/pdfs/             # PDF storage + parse cache
+├── logs/                  # Loguru logs per component
+└── config.py              # Central configuration
+```
 
 ---
 
