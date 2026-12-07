@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ragitus-api
+  namespace: ragitus
+  labels:
+    app: ragitus-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ragitus-api
+  template:
+    metadata:
+      labels:
+        app: ragitus-api
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: ragitus:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: ragitus-config
+            - secretRef:
+                name: ragitus-secret
+          volumeMounts:
+            - name: storage
+              mountPath: /app/vectorstore
+              subPath: vectorstore
+            - name: storage
+              mountPath: /app/data/pdfs
+              subPath: pdfs
+            - name: storage
+              mountPath: /app/logs
+              subPath: logs
+            - name: flashrank-cache
+              mountPath: /app/.cache/flashrank
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: ragitus-storage
+        - name: flashrank-cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

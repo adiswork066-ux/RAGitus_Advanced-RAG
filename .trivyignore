@@ -1,0 +1,11 @@
+# Documented Trivy exceptions (reviewed 2026-12-07)
+
+# chromadb 1.5.9: no upstream fixed version available yet in Trivy DB
+CVE-2026-45829
+CVE-2026-45833
+CVE-2026-45830
+CVE-2026-45831
+
+# False positive from upstream python:3.14.5-slim base SBOM attestation;
+# verified inside ragitus:v1 that setuptools 84.2.1 (>= 78.1.1) is installed and 70.3.0 is absent.
+CVE-2025-47273

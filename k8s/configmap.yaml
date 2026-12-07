@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ragitus-config
+  namespace: ragitus
+data:
+  OLLAMA_URL: "http://host.docker.internal:11434/api/embeddings"
+  API_URL: "http://ragitus-api:8000"
+  FLASHRANK_CACHE_DIR: "/app/.cache/flashrank"
+  BM25_CACHE_DIR: "/app/vectorstore/bm25"

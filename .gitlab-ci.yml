@@ -1,0 +1,48 @@
+stages:
+  - test
+  - build
+  - scan
+
+variables:
+  IMAGE_TAR: ragitus-ci.tar
+  IMAGE_TAG: "ci-$CI_COMMIT_SHORT_SHA"
+
+test:
+  stage: test
+  image: python:3.14.5-slim
+  variables:
+    GROQ_API_KEY: "ci-test-placeholder"
+  before_script:
+    - python -m pip install --no-cache-dir -r requirements.docker.txt
+  script:
+    - python -m py_compile config.py api/main.py ingestion/embedder.py ingestion/parser.py ingestion/chunker.py ingestion/table_extractor.py llm/classifier.py llm/generator.py retrieval/retriever.py retrieval/crag.py ui/app.py
+    - python -m unittest discover -s tests -v
+
+build:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  needs: ["test"]
+  script:
+    - /kaniko/executor
+      --context "$CI_PROJECT_DIR"
+      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+      --destination "ragitus:$IMAGE_TAG"
+      --no-push
+      --tar-path "$CI_PROJECT_DIR/$IMAGE_TAR"
+  artifacts:
+    paths:
+      - $IMAGE_TAR
+    expire_in: 1 hour
+
+trivy_scan:
+  stage: scan
+  image:
+    name: aquasec/trivy:0.58.2
+    entrypoint: [""]
+  needs: ["build"]
+  script:
+    - trivy image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --input "$CI_PROJECT_DIR/$IMAGE_TAR"
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 "$CI_PROJECT_DIR"
+    - trivy fs --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 "$CI_PROJECT_DIR"

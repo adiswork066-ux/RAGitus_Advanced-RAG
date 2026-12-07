@@ -1,4 +1,4 @@
-import sys, os, pickle, re, json
+import sys, os, pickle, re, json, tempfile
 sys.path.insert(0, r"C:\advanced-rag")
 
 from groq import Groq
@@ -9,12 +9,24 @@ from ingestion.embedder import get_collection
 from config import DENSE_TOP_K, SPARSE_TOP_K, RERANK_TOP_K
 
 load_dotenv()
-reranker = Ranker()
+_reranker = None
 _groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
 
+def get_reranker() -> Ranker:
+    """Lazily load the FlashRank cross-encoder into a writable cache directory."""
+    global _reranker
+    if _reranker is None:
+        cache_dir = os.getenv("FLASHRANK_CACHE_DIR", tempfile.gettempdir())
+        os.makedirs(cache_dir, exist_ok=True)
+        _reranker = Ranker(cache_dir=cache_dir)
+    return _reranker
+
+
 def get_bm25_path(collection_name: str) -> str:
-    return os.path.join(os.path.dirname(__file__), f"bm25_{collection_name}.pkl")
+    cache_dir = os.getenv("BM25_CACHE_DIR", os.path.dirname(__file__))
+    os.makedirs(cache_dir, exist_ok=True)
+    return os.path.join(cache_dir, f"bm25_{collection_name}.pkl")
 
 
 def build_and_save_bm25(collection):
@@ -72,7 +84,7 @@ def rerank(query, chunks, top_k=RERANK_TOP_K):
     if not chunks:
         return [], 0.0
     passages = [{"id": i, "text": c["text"]} for i, c in enumerate(chunks)]
-    results = reranker.rerank(RerankRequest(query=query, passages=passages))
+    results = get_reranker().rerank(RerankRequest(query=query, passages=passages))
     top = sorted(results, key=lambda x: x["score"], reverse=True)[:top_k]
     top_chunks = [chunks[r["id"]] for r in top]
     max_score = top[0]["score"] if top else 0.0
@@ -96,7 +108,7 @@ Question: "{query}"
 Write ONLY the hypothetical answer paragraph, nothing else."""
     try:
         res = _groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             max_tokens=200
         )

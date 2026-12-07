@@ -6,7 +6,7 @@ import streamlit as st
 import requests
 import streamlit.components.v1 as components
 
-API = "http://localhost:8000"
+API = os.getenv("API_URL", "http://localhost:8000")
 
 st.set_page_config(page_title="RAGitus", layout="wide", initial_sidebar_state="expanded")
 
@@ -358,6 +358,49 @@ def render_progress(pct: int, label: str):
       </div>
     </div>""", unsafe_allow_html=True)
 
+def stream_upload(uploaded_file, on_event=None):
+    """Upload a PDF to the API and return (ok, collection_name, error_msg)."""
+    uploaded_file.seek(0)
+    upload_ok = False
+    collection_name = None
+    error_msg = None
+    try:
+        with requests.post(
+            f"{API}/upload",
+            files={"file": (uploaded_file.name, uploaded_file, "application/pdf")},
+            stream=True,
+            timeout=3600,
+        ) as r:
+            if not r.ok:
+                try:
+                    detail = r.json().get("detail", r.text)
+                except ValueError:
+                    detail = r.text
+                return False, None, f"HTTP {r.status_code}: {detail}"
+
+            for line in r.iter_lines():
+                if not line:
+                    continue
+                try:
+                    data = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if on_event is not None:
+                    on_event(data)
+                stage = data.get("stage", "")
+                if stage == "done":
+                    upload_ok = True
+                    collection_name = data.get("collection")
+                elif stage == "error":
+                    error_msg = data.get("msg", "Unknown ingestion error.")
+                    break
+    except requests.exceptions.RequestException as e:
+        return False, None, str(e)
+
+    if not upload_ok and not error_msg:
+        error_msg = "Stream ended before ingestion completed."
+    return upload_ok, collection_name, error_msg
+
 # ── VIEW: DOCUMENTS ───────────────────────────────────────────────────────
 if st.session_state.view == "documents":
     st.markdown('<div style="max-width:720px;margin:32px auto;padding:0 20px;">', unsafe_allow_html=True)
@@ -546,43 +589,32 @@ else:
                         time.sleep(0.02)
                     current_pct[0] = target_pct
 
+                def handle_event(data):
+                    stage = data.get("stage", "")
+                    pct = data.get("pct", 0)
+                    msg = data.get("msg", "")
+                    if stage == "parsing":
+                        smooth_progress(int(pct * 0.20), f"Parsing — {msg}")
+                    elif stage == "chunking":
+                        smooth_progress(20 + int(pct * 0.10), f"Chunking — {msg}")
+                    elif stage == "embedding":
+                        smooth_progress(30 + int(pct * 0.50), f"Embedding — {msg}")
+                    elif stage == "tables":
+                        smooth_progress(80 + int(pct * 0.10), f"Tables — {msg}")
+                    elif stage == "indexing":
+                        smooth_progress(90 + int(pct * 0.09), f"Indexing — {msg}")
+                    elif stage == "done":
+                        smooth_progress(100, f"Done — {msg}")
+
                 status_ph = st.empty()
-                try:
-                    with requests.post(
-                        f"{API}/upload",
-                        files={"file": (uploaded.name, uploaded, "application/pdf")},
-                        stream=True, timeout=3600,
-                    ) as r:
-                        for line in r.iter_lines():
-                            if not line:
-                                continue
-                            try:
-                                data = json.loads(line)
-                            except json.JSONDecodeError:
-                                continue
-                            stage = data.get("stage", "")
-                            pct = data.get("pct", 0)
-                            msg = data.get("msg", "")
-                            if stage == "parsing":
-                                smooth_progress(int(pct * 0.20), f"Parsing — {msg}")
-                            elif stage == "chunking":
-                                smooth_progress(20 + int(pct * 0.10), f"Chunking — {msg}")
-                            elif stage == "embedding":
-                                smooth_progress(30 + int(pct * 0.50), f"Embedding — {msg}")
-                            elif stage == "tables":
-                                smooth_progress(80 + int(pct * 0.10), f"Tables — {msg}")
-                            elif stage == "indexing":
-                                smooth_progress(90 + int(pct * 0.09), f"Indexing — {msg}")
-                            elif stage == "done":
-                                smooth_progress(100, f"Done — {msg}")
-                            elif stage == "error":
-                                status_ph.error(msg)
-
+                ok, collection_name, error_msg = stream_upload(uploaded, on_event=handle_event)
+                if ok:
+                    if collection_name:
+                        st.session_state.active_doc = collection_name
                     status_ph.success("Ready")
-                except requests.exceptions.RequestException as e:
-                    status_ph.error(f"Upload failed: {e}")
-
-                st.rerun()
+                    st.rerun()
+                else:
+                    status_ph.error(f"Upload failed: {error_msg}")
 
         st.markdown('<div class="try-label">Try asking about</div>', unsafe_allow_html=True)
         c1, c2, c3, c4 = st.columns(4)
@@ -641,10 +673,13 @@ else:
             uploaded_chat = st.file_uploader("", type=["pdf"], label_visibility="collapsed", key="chat_upload")
             if uploaded_chat:
                 with st.spinner("Uploading..."):
-                    with requests.post(f"{API}/upload", files={"file": (uploaded_chat.name, uploaded_chat, "application/pdf")}, stream=True) as r:
-                        for line in r.iter_lines():
-                            pass
-                st.rerun()
+                    ok, collection_name, error_msg = stream_upload(uploaded_chat)
+                if ok:
+                    if collection_name:
+                        st.session_state.active_doc = collection_name
+                    st.rerun()
+                else:
+                    st.error(f"Upload failed: {error_msg}")
 
         # Messages
         st.markdown('<div class="chat-wrap">', unsafe_allow_html=True)

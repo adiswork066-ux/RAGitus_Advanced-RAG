@@ -4,12 +4,12 @@ sys.path.insert(0, r"C:\advanced-rag")
 import chromadb
 from chromadb.utils import embedding_functions
 from tqdm import tqdm
-from config import CHROMA_DIR, EMBED_MODEL
+from config import CHROMA_DIR, EMBED_MODEL, OLLAMA_URL
 
 def get_collection(name: str = "documents"):
     client = chromadb.PersistentClient(path=CHROMA_DIR)
     ef = embedding_functions.OllamaEmbeddingFunction(
-        url="http://localhost:11434/api/embeddings",
+        url=OLLAMA_URL,
         model_name=EMBED_MODEL
     )
     return client.get_or_create_collection(name, embedding_function=ef,
