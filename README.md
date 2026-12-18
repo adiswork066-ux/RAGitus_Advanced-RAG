@@ -1,85 +1,69 @@
-# RAGitus — Advanced RAG System
+# RAGitus — Multimodal & Hybrid Advanced RAG System
 
-A production-grade Retrieval-Augmented Generation system for intelligent document Q&A. Built from scratch with a hybrid retrieval pipeline, structured data extraction, and multi-model LLM support.
+A production-grade Retrieval-Augmented Generation (RAG) platform for financial filings, research papers, and technical PDFs. Combines **hybrid dense + sparse retrieval**, **FlashRank CRAG reranking**, **SQLite structured table querying**, and a **Multimodal Visual RAG** pipeline for charts, diagrams, figures, and equations — containerized with multi-stage Docker, deployed on Kubernetes (`kind`), and gated via Kaniko + Trivy CI/CD.
 
----
-
-## Demo
-
-**Upload any PDF → Ask questions → Get grounded, accurate answers**
-
-Supports financial reports, legal documents, research papers, and any text-based PDF.
+> **Branches:** [`devops-setup`](../../tree/devops-setup) contains the complete Multimodal Visual RAG, editorial UI, Docker, Kubernetes, Trivy hardening, and GitLab CI/CD codebase. [`main`](../../tree/main) holds the original Python baseline with this README synced for reference.
 
 ---
 
 ## Architecture
 
-PDF Upload
-↓
-Smart Parsing (PyMuPDF4LLM + Tesseract OCR fallback)
-↓
-Semantic Chunking + Metadata Extraction
-↓
-Dual Indexing:
-├── ChromaDB (dense vector embeddings via mxbai-embed-large)
-├── BM25 (sparse keyword index)
-└── SQLite (structured table extraction with year normalization)
-↓
-Query Processing:
-├── Rule-based classifier (structured / unstructured / hybrid)
-├── Query rewriting + expansion (single Groq call)
-└── HyDE (Hypothetical Document Embeddings for short queries)
-↓
-Hybrid Retrieval:
-├── Dense search (ChromaDB)
-├── Sparse search (BM25)
-├── Keyword fallback (financial terms)
-├── Metadata injection (cover page, address, auditors)
-└── Reciprocal Rank Fusion (RRF)
-↓
-Reranking (FlashRank cross-encoder) + CRAG scoring
-↓
-LLM Generation (Groq Llama 3.3 70B) with streaming
-↓
-Streamlit UI with conversation memory
+```text
+PDF Upload (POST /upload, streaming JSON progress)
+  ├──► Page-Aware Text & Table Parsing (PyMuPDF4LLM [Page N] + Tesseract OCR fallback + parse cache)
+  │      ├──► Semantic Chunking + Whole-Table Caption Chunks + Metadata Extraction ──► ChromaDB (mxbai-embed-large) + BM25
+  │      └──► SQLite Table Extraction (year normalization, Change%, Table N labels) ──► tables.db
+  └──► Visual Extraction (220 DPI embedded images + vector figure/diagram clustering)
+         └──► OpenRouter VLM Fallback Chain + Tesseract OCR Fallback + Deterministic Stats ──► Visual Chunks + Chart Rows in SQLite
 
+User Query (POST /ask, UTF-8 streaming)
+  ├──► Selective Follow-up Query Rewrite (skips extra LLM call when self-contained)
+  ├──► Rule-Based Classifier (structured / unstructured / hybrid — Table N & visual routing)
+  ├──► Parallel Retrieval:
+  │      ├──► SQLite Lookup (Layer-0 explicit Table N + year/metric matching)
+  │      └──► Batch Dense (ChromaDB) + BM25 (1.55x table boost) + Conditional HyDE ──► RRF ──► FlashRank CRAG + Targeted Table/Visual Injection
+  └──► Grounded Generation:
+         ├──► OpenRouter VLM Stream (when matched figure/chart/diagram images exist, with cooldown circuit-breaker)
+         └──► Groq Stream Fallback / Hybrid Text (openai/gpt-oss-120b → qwen/qwen3.8-27b → openai/gpt-oss-20b)
+```
 
 ---
 
 ## Key Features
 
-**Retrieval**
-- Hybrid dense + sparse search with RRF fusion
-- HyDE (Hypothetical Document Embeddings) for improved retrieval on short/vague queries
-- CRAG (Corrective RAG) — confidence scoring from FlashRank, warns LLM when context is weak
-- Query expansion — generates 2-3 search variants per query, single API call
-- Metadata-aware chunking — cover page, auditor, address always indexed separately
+### Multimodal Visual RAG
+- **Automatic chart, diagram & figure detection:** Extracts embedded images and clustered vector drawings (plots, flowcharts, schematics) via PyMuPDF (`VISUAL_DPI=220`, capped at `MAX_VISUALS_PER_DOC=24`).
+- **Resilient VLM + OCR analysis:** Calls OpenRouter free-tier VLM models (`nvidia/nemotron-3.5-super-vl:free` with fallback chain) using concurrent workers (`VLM_WORKERS=4`), automatic OCR fallback, and a 900s cooldown circuit-breaker on daily `429` limits.
+- **Deterministic visual stats & proof gallery:** Computes `min`, `max`, `sum`, `mean`, and period deltas from extracted chart tables, appends chart data rows to SQLite without overwriting PDF tables, and renders referenced PNG crops directly below AI answers.
 
-**Structured Data**
-- Automatic table extraction to SQLite with year normalization
-- Rule-based query classifier — routes financial questions directly to SQLite (zero LLM calls)
-- Change% column injection for growth/decline questions
-- Deduplication via UNIQUE constraint to prevent year-shifted duplicates
+### Hybrid Retrieval & Table Precision
+- **Page-preserving parsing & table protection:** Prefixes parsed pages with `[Page N]` and keeps `Table | Exhibit | Schedule` captions attached inside protected table chunks (`extract_table_chunks`).
+- **Direct `Table N` routing:** Routes `Table N` queries to `hybrid`, prioritizes exact `Table N` rows in SQLite (`Layer 0`), boosts table chunks (`1.55x`) in BM25, skips redundant HyDE calls, and injects matched table chunks ahead of general prose.
+- **Hybrid + CRAG pipeline:** Combines batched dense search (ChromaDB + Ollama `mxbai-embed-large`), sparse BM25 (`rank_bm25`), Reciprocal Rank Fusion (RRF), and FlashRank cross-encoder reranking (`ms-marco-TinyBERT-L-2-v2`).
 
-**Pipeline**
-- PDF parsing with PyMuPDF4LLM (50x faster than Docling for text-layer PDFs)
-- OCR fallback via Tesseract for scanned documents
-- Parse caching — never re-parses the same PDF
-- Sliding window conversation memory (6 turns, 6,000 char limit)
-- Streaming responses token by token
+### Minimalist AI-Agent UI
+- **Editorial typography & themes:** Styled with `Space Grotesk`, `Plus Jakarta Sans`, `Source Serif 4` callouts, and `JetBrains Mono` metric badges across dark and light modes, with emoji stripping and citation pills.
+- **Structured output inspection:** Renders auto-extracted KPI highlight chips, expandable interactive tables with CSV export, Markdown copy drawer, live multi-stage ingestion progress bar, and referenced figure previews.
+- **Clean workspace rail:** Pinned left sidebar (`Chat`, `Docs`, `History`, `Prompts`, `Analytics`, `Settings`, `Help`), document switcher, popover PDF upload, `New chat`, and `Reset memory`.
 
-**UI**
-- Clean minimalist Streamlit interface with dark/light mode
-- Live ingestion progress bar with percentage
-- New chat / Reset memory / Document switcher
-- Timestamps on every message
-- Multi-document support with active document indicator
+### DevSecOps, Containers & Kubernetes
+- **Multi-stage Docker build:** `python:3.14.5-slim` builder + runtime image running as non-root `uid=10001` (`appuser`) with `tesseract-ocr` and container `HEALTHCHECK`.
+- **Hardened Kubernetes (`k8s/`):** Deploys `ragitus-api` and `ragitus-ui` on `kind` with `readOnlyRootFilesystem: true`, `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, liveness/readiness probes, resource limits, `ConfigMap`, `Secret`, and a `5Gi` `PersistentVolumeClaim`.
+- **GitLab CI/CD & Trivy gates (`.gitlab-ci.yml`):** Three-stage pipeline (`test` → `build` via Kaniko → `trivy_scan`) enforcing `0` `HIGH`/`CRITICAL` fixable vulnerabilities (`trivy image`, `trivy fs`) and `0` config misconfigurations (`trivy config`).
+- **One-command Windows deployment (`deploy.ps1`):** Automates `docker build`, `kind load`, `kubectl set image` + `rollout status`, unused image cleanup, and `kubectl port-forward`.
 
 ---
 
-## Evaluation Results
+## Verification & Evaluation
 
-Evaluated on Apple Inc. Form 10-K (FY2025), 12 questions covering direct financial figures, document metadata, and edge cases (e.g. correctly recognizing when a figure is not present in the filing).
+### Smoke Test Suite (`tests/test_smoke.py`)
+```bash
+python -m unittest discover -s tests -v
+```
+Covers `9` automated checks: collection name sanitization, `/health` dependencies, non-PDF upload rejection, UTF-8 streaming charset, visual query classification & deterministic chart analytics, Docker dependency pins, visual path-traversal protection, synthetic PDF vector chart extraction, and `Table N` page/chunking + SQLite table preservation.
+
+### Apple Inc. Form 10-K (FY2025) Baseline (`evaluation/ragas_eval.py`)
+12-question baseline covering direct financial figures, metadata, and out-of-scope edge cases:
 
 | Metric | Score |
 |---|---|
@@ -89,14 +73,11 @@ Evaluated on Apple Inc. Form 10-K (FY2025), 12 questions covering direct financi
 | Context Precision | 0.658 |
 | **Overall** | **0.773** |
 
-Evaluation methodology: custom LLM-as-judge harness (`evaluation/ragas_eval.py`), scoring faithfulness, answer relevancy, context recall, and context precision per question. Judge calls route through OpenRouter's free-tier auto-router first, with `openai/gpt-oss-120b:free` and `z-ai/glm-4.5-air:free` as secondary OpenRouter models if the router is unavailable, and Groq as a last-resort backstop if OpenRouter is fully exhausted. 4/59 judge calls fell back to a placeholder score during this run (6.8%) — see `eval_results.json` for which questions/metrics these affected.
+*Note: Treat as a single-run baseline for regression comparison (4/59 judge calls hit fallback scoring in `evaluation/eval_results.json`).*
 
-**Note:** scores are a single run on a small (12-question), non-difficulty-stratified test set — treat as a regression baseline for comparing future pipeline changes, not as an absolute quality benchmark.
-
-**Known limitations:**
-- Complex multi-step calculations requiring cross-table data (e.g. operating margin) may produce approximate results
-- Charts, diagrams, and image-embedded text are not extracted
-- Multi-row merged table headers may cause year assignment errors on some PDFs
+**Current limitations:**
+- Rotated or multi-row merged headers in dense academic PDFs (e.g., sideways row spans) can split labels during OCR-assisted table extraction.
+- Cross-table multi-step arithmetic (e.g., derived ratios across separate statements) remains approximate when not explicitly tabulated.
 
 ---
 
@@ -104,103 +85,124 @@ Evaluation methodology: custom LLM-as-judge harness (`evaluation/ragas_eval.py`)
 
 | Component | Technology |
 |---|---|
-| PDF Parsing | PyMuPDF4LLM, Tesseract OCR |
-| Chunking | LangChain RecursiveCharacterTextSplitter |
-| Embeddings | mxbai-embed-large via Ollama |
-| Vector Store | ChromaDB (cosine similarity) |
-| Sparse Search | BM25 (rank-bm25) |
-| Reranking | FlashRank cross-encoder |
-| Table Extraction | Custom SQLite pipeline |
-| LLM | Groq Llama 3.3 70B |
-| API | FastAPI + Uvicorn |
-| UI | Streamlit |
-| Logging | Loguru |
+| PDF & Visual Extraction | PyMuPDF (`fitz`), PyMuPDF4LLM, Tesseract OCR, Pillow |
+| Chunking & Reranking | LangChain `RecursiveCharacterTextSplitter`, FlashRank (`ms-marco-TinyBERT-L-2-v2`) |
+| Embeddings & Vector DB | Ollama (`mxbai-embed-large`), ChromaDB |
+| Sparse & Structured Data | BM25 (`rank-bm25`), SQLite (`tables.db`) |
+| LLMs & VLMs | Groq (`openai/gpt-oss-120b` + failover), OpenRouter Free VLM Chain |
+| Backend & Frontend | FastAPI + Uvicorn, Streamlit |
+| Containers & Orchestration | Docker (multi-stage), Docker Compose, Kubernetes (`kind`) |
+| CI/CD & Security | GitLab CI, Kaniko (`v1.23.2-debug`), Trivy (`0.77.0` / `0.58.2`) |
 
 ---
 
 ## Project Structure
 
+```text
 advanced-rag/
-├── ingestion/
-│ ├── parser.py # PDF parsing with OCR fallback + caching
-│ ├── chunker.py # Semantic chunking + metadata extraction
-│ ├── embedder.py # ChromaDB embedding + storage
-│ └── table_extractor.py # SQLite table extraction + querying
-├── retrieval/
-│ └── retriever.py # Hybrid search + HyDE + CRAG + RRF
-├── llm/
-│ ├── classifier.py # Rule-based query classifier
-│ └── generator.py # Context builder + streaming generator
+├── config.py                    # Central chunking, retrieval, Ollama & Visual RAG settings
+├── requirements.txt             # Full local dev/eval dependencies (includes docling & ragas)
+├── requirements.docker.txt      # Lean pinned runtime dependencies for container builds
+├── Dockerfile                   # Multi-stage hardened python:3.14.5-slim image (uid 10001)
+├── docker-compose.yml           # Local API + UI stack with persistent volumes
+├── deploy.ps1                   # PowerShell build → Kind load → rollout → cleanup → port-forward
+├── .gitlab-ci.yml               # GitLab CI pipeline: test → kaniko build → trivy_scan
+├── .trivyignore                 # Documented upstream unfixable CVE & SBOM exceptions
+├── DEVOPS_STATUS.md             # Phase-by-phase DevSecOps build, scan & K8s evidence log
 ├── api/
-│ └── main.py # FastAPI endpoints
+│   └── main.py                  # FastAPI streaming upload/ask, visual gallery & doc management
+├── ingestion/
+│   ├── parser.py                # Page-aware [Page N] PyMuPDF4LLM + Tesseract OCR + cache
+│   ├── chunker.py               # Semantic chunks, protected whole-table chunks & metadata
+│   ├── embedder.py              # ChromaDB batched embedding storage
+│   ├── table_extractor.py       # SQLite extraction, year normalization & Layer-0 Table N lookup
+│   └── visual_extractor.py      # Vector/embedded figure crops, VLM+OCR analysis & chart stats
+├── retrieval/
+│   ├── retriever.py             # Hybrid search, conditional HyDE, BM25 table boost, RRF, FlashRank CRAG
+│   └── crag.py                  # Corrective RAG scoring helpers
+├── llm/
+│   ├── classifier.py            # Rule-based structured / unstructured / hybrid + visual routing
+│   ├── generator.py             # Context assembly, Groq multi-model failover & VLM streaming
+│   └── vlm_client.py            # OpenRouter multimodal VLM client + 429 cooldown logic
 ├── ui/
-│ └── app.py # Streamlit interface
+│   └── app.py                   # Minimalist editorial Streamlit agent UI
 ├── evaluation/
-│ ├── ragas_eval.py # Custom LLM-as-judge evaluation harness
-│ └── eval_results.json # Full per-question evaluation results
-├── vectorstore/
-│ ├── chroma_db/ # ChromaDB persistent storage
-│ └── tables.db # SQLite structured data
-├── data/pdfs/ # PDF storage + parse cache
-├── logs/ # Loguru logs per component
-└── config.py # Central configuration
-
+│   ├── ragas_eval.py            # Custom LLM-as-judge evaluation harness
+│   └── eval_results.json        # Baseline per-question evaluation results
+├── k8s/                         # Hardened Namespace, ConfigMap, PVC, Deployments & Services
+└── tests/
+    └── test_smoke.py            # Automated API, visual extraction & table-retrieval smoke tests
+```
 
 ---
 
-## Setup
+## Setup & Deployment
 
-**Prerequisites**
-- Python 3.14
-- Ollama (for embeddings)
-- Tesseract OCR
+### Prerequisites
+- [Ollama](https://ollama.com/) running locally with `mxbai-embed-large` pulled (`ollama pull mxbai-embed-large`)
+- Groq API key (`GROQ_API_KEY`) and optional OpenRouter API key (`OPENROUTER_API_KEY` for Visual RAG VLM analysis)
+- For local Python: Python 3.14+ and Tesseract OCR installed
+- For containers / K8s: Docker Desktop (`kind` + `kubectl` for Kubernetes)
 
-**1. Clone and install**
+### 1. Clone & Configure Environment
 ```bash
-git clone https://github.com/adiswork066-ux/advanced-rag
-cd advanced-rag
-pip install -r requirements.txt
+git clone https://github.com/adiswork066-ux/RAGitus_Advanced-RAG.git
+cd RAGitus_Advanced-RAG
+git checkout devops-setup
 ```
 
-**2. Pull embedding model**
-```bash
-ollama pull mxbai-embed-large
-```
-
-**3. Set environment variables**
-```bash
-# .env
+Create `.env` (never committed):
+```env
 GROQ_API_KEY=your_groq_key_here
 OPENROUTER_API_KEY=your_openrouter_key_here
 ```
 
-**4. Start the API**
+### Option A — Local Python
 ```bash
+pip install -r requirements.txt
 uvicorn api.main:app --reload --port 8000
-```
-
-**5. Start the UI**
-```bash
 streamlit run ui/app.py
 ```
 
-**6. Upload a PDF and start asking questions**
+### Option B — Docker Compose
+```bash
+docker compose up -d --build
+```
+UI runs at `http://localhost:8501` and API at `http://localhost:8000` (override ports with `API_HOST_PORT` / `UI_HOST_PORT`).
+
+### Option C — Local Kubernetes (`kind`)
+First-time cluster setup:
+```powershell
+kind create cluster --name ragitus
+kubectl apply -f k8s/namespace.yaml
+kubectl -n ragitus create secret generic ragitus-secret --from-env-file=.env
+kubectl apply -f k8s/
+```
+Iterative build, load, rollout, old-tag cleanup, and port-forward in PowerShell:
+```powershell
+.\deploy.ps1 -Tag v6
+```
+Useful flags: `-UiOnly`, `-ApiOnly`, `-NoPortForward`, `-KeepOldImages`. Open `http://localhost:8501`.
 
 ---
 
 ## Configuration
 
-All settings in `config.py`:
+Core defaults in [config.py](config.py):
 
 ```python
-CHUNK_SIZE = 1024          # characters per chunk
-CHUNK_OVERLAP = 128        # overlap between chunks
-DENSE_TOP_K = 30           # dense search candidates
-SPARSE_TOP_K = 30          # BM25 search candidates
-RERANK_TOP_K = 8           # chunks passed to LLM after reranking
-MEMORY_WINDOW = 6          # conversation turns to keep
+CHUNK_SIZE = 1024
+CHUNK_OVERLAP = 128
+DENSE_TOP_K = 30
+SPARSE_TOP_K = 30
+RERANK_TOP_K = 8
+MEMORY_WINDOW = 6
 EMBED_MODEL = "mxbai-embed-large"
-LLM_MODEL = "openai/gpt-oss-120b"
+ENABLE_VISUAL_RAG = True
+VISUAL_DPI = 220
+MAX_VISUALS_PER_DOC = 24
+VLM_WORKERS = 4
+VLM_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 ```
 
 ---
@@ -209,33 +211,18 @@ LLM_MODEL = "openai/gpt-oss-120b"
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/upload` | Upload and ingest a PDF (streaming progress) |
-| POST | `/ask` | Ask a question (streaming response) |
-| GET | `/documents` | List indexed documents |
-| DELETE | `/document/{name}` | Delete document and all associated data |
-| POST | `/reset_memory` | Clear conversation memory |
+| `GET` | `/health` | Liveness + ChromaDB, Groq, OpenRouter, Visual RAG & Ollama status |
+| `POST` | `/upload` | Upload & ingest a PDF with live streaming JSON progress |
+| `POST` | `/ask` | Ask a question (`text/plain; charset=utf-8` stream + `X-RAGitus-Visuals` header) |
+| `GET` | `/documents` | List indexed document collections |
+| `GET` | `/visuals/{collection_name}` | List extracted PNG crops for a collection |
+| `GET` | `/visual/{collection_name}/{image_filename}` | Serve an extracted chart/figure image safely |
+| `DELETE` | `/document/{collection_name}` | Remove ChromaDB collection, SQLite rows, BM25 cache, PDF & visuals |
+| `POST` | `/reset_memory` | Clear backend sliding-window conversation history |
 
 ---
 
-## What it can answer
+## Built By
 
-**Works well:**
-- Direct financial figures (revenue, profit, EPS, tax)
-- Geographic segment performance and growth rates
-- Document metadata (address, auditors, exchange listing)
-- Product/service lists and descriptions
-- Risk factors and business overview
-- Year-over-year comparisons
-
-**Known gaps:**
-- Charts and graphs (image content not extracted)
-- Unit sales figures (not reported in financial filings)
-- Real-time data (stock price, current events)
-- Cross-table multi-step calculations (approximate)
-
----
-
-## Built by
-
-Aditya Chotalia — Final year B.Tech (IoT/CSE)
+**Aditya Chotalia** — Final Year B.Tech (IoT / CSE)  
 [LinkedIn](https://www.linkedin.com/in/aditya-chotalia-6a5bbb284) · [GitHub](https://github.com/adiswork066-ux) · adichotalia@gmail.com
