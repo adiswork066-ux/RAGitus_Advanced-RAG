@@ -71,16 +71,21 @@ def dense_search(query, collection, k=DENSE_TOP_K):
 
 
 def bm25_search(query, bm25, all_docs, k=SPARSE_TOP_K):
-    tokens = re.sub(r'[^\w\s]', ' ', query.lower()).split()
+    q_lower = query.lower()
+    tokens = re.sub(r'[^\w\s]', ' ', q_lower).split()
     scores = bm25.get_scores(tokens)
     visual_intent = is_visual_query(query)
+    table_intent = bool(re.search(r"\btable\b", q_lower))
 
     metadatas = all_docs.get("metadatas") or [{} for _ in all_docs["documents"]]
     for i, doc in enumerate(all_docs["documents"]):
+        ctype = (metadatas[i] or {}).get("chunk_type", "")
         if doc.startswith(("COVER PAGE", "DOCUMENT METADATA", "DOCUMENT SIGNATURES")):
             scores[i] *= 1.5
-        elif visual_intent and (metadatas[i] or {}).get("chunk_type") == "visual":
+        elif visual_intent and ctype == "visual":
             scores[i] *= 1.45
+        elif table_intent and ctype == "table":
+            scores[i] *= 1.55
 
     top_k = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:k]
     return [
@@ -173,6 +178,7 @@ def retrieve(query: str, collection_name: str, query_variants: list[str] = None)
     variants = list(dict.fromkeys(q for q in (query_variants or [query]) if q and q.strip())) or [query]
     all_dense, all_sparse = [], []
     visual_intent = is_visual_query(query)
+    has_table_num = bool(re.search(r"\btable\s*[-.:#]?\s*\d+\b", query.lower()))
 
     # Batch dense variants into one Chroma/Ollama call while running BM25 + optional HyDE concurrently.
     def _run_bm25():
@@ -186,7 +192,7 @@ def retrieve(query: str, collection_name: str, query_variants: list[str] = None)
         bm25_fut = pool.submit(_run_bm25)
         hyde_fut = (
             pool.submit(hyde_search, query, collection)
-            if (not visual_intent and should_use_hyde(query))
+            if (not visual_intent and not has_table_num and should_use_hyde(query))
             else None
         )
         all_dense.extend(dense_fut.result())
@@ -242,11 +248,27 @@ def retrieve(query: str, collection_name: str, query_variants: list[str] = None)
     final_chunks, crag_status = corrective_retrieve(reranked, max_score, query, collection_name)
     print(f"[CRAG: {crag_status} | score: {max_score:.3f}]")
 
-    # Inject metadata and targeted visual chunks at front
+    # Inject metadata, targeted table chunks, and targeted visual chunks at front
+    table_chunks = []
+    table_nums = re.findall(r"\btable\s*[-.:#]?\s*(\d+)\b", query.lower())
     visual_chunks = []
     fig_nums = re.findall(r"\b(?:fig(?:ure)?|chart|diagram|exhibit|graph|plot)\s*[-.:#]?\s*(\d+)\b", query.lower())
     page_nums = re.findall(r"\bpage\s*(\d+)\b", query.lower())
     metadatas = all_docs.get("metadatas") or [{} for _ in all_docs["documents"]]
+
+    if table_nums:
+        for i, doc in enumerate(all_docs["documents"]):
+            meta = metadatas[i] or {}
+            ctype = meta.get("chunk_type", "")
+            tbl_lbl = str(meta.get("table_label", "")).lower()
+            doc_lower = doc.lower()
+            exact_lbl = any(re.search(rf"\btable\s*{n}\b", tbl_lbl) for n in table_nums)
+            mentions_tbl = any(re.search(rf"\btable\s*{n}\b", doc_lower) for n in table_nums)
+            if exact_lbl and ctype == "table":
+                table_chunks.insert(0, {"text": doc, "metadata": meta, "source": "table_exact"})
+            elif mentions_tbl:
+                table_chunks.append({"text": doc, "metadata": meta, "source": "table_mention"})
+
     if visual_intent or fig_nums or page_nums:
         for i, doc in enumerate(all_docs["documents"]):
             meta = metadatas[i] or {}
@@ -263,8 +285,8 @@ def retrieve(query: str, collection_name: str, query_variants: list[str] = None)
 
     final = []
     seen_final = set()
-    # Keep up to 3 directly matched visuals alongside reranked chunks so VLM inspects exact candidates
-    for chunk in meta_chunks[:3] + visual_chunks[:3] + final_chunks:
+    # Keep directly matched table & visual chunks ahead of reranked prose
+    for chunk in meta_chunks[:3] + table_chunks[:3] + visual_chunks[:3] + final_chunks:
         key = chunk["text"][:100]
         if key not in seen_final:
             seen_final.add(key)

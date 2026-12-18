@@ -261,15 +261,16 @@ def merge_multirow_header(headers: list, rows: list) -> tuple:
     return merged, remaining
 
 
-def extract_tables(parsed_doc: dict, collection_name: str) -> int:
+def extract_tables(parsed_doc: dict, collection_name: str, clear_existing: bool = True) -> int:
     content = parsed_doc["content"]
     lines = content.split("\n")
     stored = 0
     skipped = 0
     conn = get_db()
 
-    conn.execute("DELETE FROM financial_data WHERE collection_name = ?", (collection_name,))
-    conn.commit()
+    if clear_existing:
+        conn.execute("DELETE FROM financial_data WHERE collection_name = ?", (collection_name,))
+        conn.commit()
 
     # Pre-scan — use most frequent year as primary fiscal year
     all_years_found = YEAR_PATTERN.findall(content)
@@ -283,19 +284,29 @@ def extract_tables(parsed_doc: dict, collection_name: str) -> int:
     current_table = []
     context_before = []
     in_table = False
+    current_page = 1
+    table_start_page = 1
+    page_re = re.compile(r"(?:\[Page\s+(\d+)\]|^##\s+Page\s+(\d+)\b)", re.IGNORECASE)
 
     for i, line in enumerate(lines):
+        pm = page_re.search(line)
+        if pm:
+            current_page = int(pm.group(1) or pm.group(2))
         if line.strip().startswith("|"):
             if not in_table:
                 context_before = lines[max(0, i - 20):i]
+                table_start_page = current_page
                 in_table = True
             current_table.append(line)
         else:
             if in_table and current_table:
-                context_after = lines[i:min(len(lines), i + 5)]
+                context_after = lines[i:min(len(lines), i + 6)]
                 table_blocks.append({
                     "lines": current_table.copy(),
-                    "context": "\n".join(context_before + context_after)
+                    "context_before": context_before,
+                    "context_after": context_after,
+                    "context": "\n".join(context_before + context_after),
+                    "page_num": table_start_page,
                 })
                 current_table = []
                 in_table = False
@@ -303,20 +314,33 @@ def extract_tables(parsed_doc: dict, collection_name: str) -> int:
     if in_table and current_table:
         table_blocks.append({
             "lines": current_table.copy(),
-            "context": "\n".join(context_before)
+            "context_before": context_before,
+            "context_after": [],
+            "context": "\n".join(context_before),
+            "page_num": table_start_page,
         })
+
+    cap_re = re.compile(r"^(?:\*\*|__|\*)?(?:Table|Exhibit|Schedule)\s*\d*\s*[:.\-]", re.IGNORECASE)
 
     for block in table_blocks:
         table_text = "\n".join(block["lines"])
         context = block["context"]
         unit = detect_unit(context)
+        page_num = block.get("page_num", 1)
 
         table_name = ""
-        for line in reversed(context.split("\n")):
-            line = line.strip().lstrip("#").strip()
-            if line:
-                table_name = line[:100]
+        # Check explicit table captions immediately below (academic papers) or above (financial filings).
+        for cand_line in block.get("context_after", []) + list(reversed(block.get("context_before", []))):
+            c_clean = cand_line.strip().lstrip("#").strip()
+            if cap_re.match(c_clean):
+                table_name = c_clean[:120]
                 break
+        if not table_name:
+            for line in reversed(context.split("\n")):
+                line = line.strip().lstrip("#").strip()
+                if line and not line.startswith("[Page "):
+                    table_name = line[:100]
+                    break
 
         headers, rows = parse_markdown_table(table_text)
         if not headers or not rows:
@@ -376,7 +400,7 @@ def extract_tables(parsed_doc: dict, collection_name: str) -> int:
                     INSERT OR IGNORE INTO financial_data
                     (collection_name, table_name, row_label, col_label, value, numeric_value, unit, page_context)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-""",                 (collection_name, table_name, row_label, header, value, numeric, unit, context[:200]))
+""",                 (collection_name, table_name, row_label, header, value, numeric, unit, f"[Page {page_num}] " + context[:180]))
                 stored += 1
 
     conn.commit()
@@ -437,6 +461,24 @@ def query_table(question: str, collection_name: str) -> list:
                 if w not in stop_words and len(w) > 3]
 
     results = []
+
+    # Layer 0 — Explicit Table N lookup (e.g. "Explain Table 7")
+    table_nums = re.findall(r"\btable\s*[-.:#]?\s*(\d+)\b", question.lower())
+    if table_nums:
+        for tnum in table_nums:
+            like_pat = f"%table {tnum}%"
+            rows = conn.execute("""
+                SELECT row_label, col_label, value, numeric_value, unit, table_name
+                FROM financial_data
+                WHERE collection_name = ?
+                AND (LOWER(table_name) LIKE ? OR LOWER(page_context) LIKE ?)
+                LIMIT 30
+            """, (collection_name, like_pat, like_pat)).fetchall()
+            results = dedup(results, format_rows(rows))
+        if results:
+            conn.close()
+            logger.info(f"SQLite Table {table_nums} lookup for '{question}': {len(results)} rows found")
+            return results[:30]
 
     # Layer 1 — exact phrase match on row_label (highest precision)
     if len(keywords) >= 2:

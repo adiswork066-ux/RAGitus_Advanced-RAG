@@ -48,6 +48,7 @@ HYBRID_PATTERNS = [
     r'\b(how did|what drove|what caused)\b',
     r'\b(highest|lowest|most|least|fastest|slowest)\b.*\b(growth|increase|decrease|segment|region)\b',
     r'\b(which|what).*(segment|region|category|product).*\b(grew|declined|increased|decreased|highest|lowest)\b',
+    r'\btable\s*[-.:#]?\s*\d+\b',
 ]
 
 # Visual intent patterns — route to hybrid + visual retrieval/re-inspection

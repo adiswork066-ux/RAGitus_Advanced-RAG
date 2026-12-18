@@ -577,7 +577,7 @@ def extract_visual_tables_to_sqlite(visuals: list[dict], collection_name: str) -
         "filename": f"{collection_name}_charts",
         "content": "\n\n".join(chart_blocks),
     }
-    return extract_tables(pseudo_parsed, collection_name)
+    return extract_tables(pseudo_parsed, collection_name, clear_existing=False)
 
 
 def resolve_visual_abs_path(rel_path: str) -> str:

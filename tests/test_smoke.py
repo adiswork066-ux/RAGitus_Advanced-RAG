@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient
 
 from api.main import app, sanitize_collection_name
+from ingestion.chunker import chunk_document
+from ingestion.table_extractor import extract_tables, get_db, query_table
 from ingestion.visual_extractor import (
     compute_chart_analytics,
     delete_collection_visuals,
@@ -69,6 +71,7 @@ class SmokeTests(unittest.TestCase):
         self.assertTrue(is_visual_query("Explain the system architecture diagram"))
         self.assertFalse(is_visual_query("What is the company headquarters address?"))
         self.assertEqual(classify_query("Compare values in the bar chart"), "hybrid")
+        self.assertEqual(classify_query("Explain Table 7 in simple words"), "hybrid")
 
         stats = compute_chart_analytics(
             "| Year | Revenue |\n|---|---|\n| 2024 | $100 |\n| 2025 | $150 |\n"
@@ -171,6 +174,48 @@ class SmokeTests(unittest.TestCase):
                 self.assertFalse(os.path.exists(cache_file))
             finally:
                 delete_collection_visuals(fallback_col, pdf_path=pdf_path)
+
+    def test_table_caption_page_chunking_and_sqlite_preserve(self):
+        sample_md = (
+            "[Page 19]\n"
+            "Some analysis before table.\n\n"
+            "| Methods | Recomputation Ratio | Mean Accuracy (%) |\n"
+            "|---|---|---|\n"
+            "| REPRISE (w = 256) | 0.1 | 29.00 |\n"
+            "| LinearKV (w/ EPIC) | 0.2 | 27.33 |\n\n"
+            "Table 7: Performance on BrowseComp-Plus with Qwen3.5-9B.\n"
+        )
+        parsed = {
+            "filename": "paper.pdf",
+            "filepath": "/tmp/paper.pdf",
+            "content": sample_md,
+            "method": "pymupdf4llm",
+        }
+        chunks = chunk_document(parsed)
+        tbl_chunks = [c for c in chunks if c.get("chunk_type") == "table"]
+        self.assertEqual(len(tbl_chunks), 1)
+        self.assertEqual(tbl_chunks[0]["table_label"], "Table 7")
+        self.assertEqual(tbl_chunks[0]["page_num"], 19)
+        self.assertIn("REPRISE (w = 256)", tbl_chunks[0]["text"])
+        self.assertIn("Table 7:", tbl_chunks[0]["text"])
+
+        col = "test_table7_preserve_col"
+        try:
+            n1 = extract_tables(parsed, col, clear_existing=True)
+            self.assertGreater(n1, 0)
+            chart_parsed = {
+                "filename": "charts.pdf",
+                "content": "## Figure 1 Chart\n\n| Agent | Repeat Rate |\n|---|---|\n| Pi | 49.5% |\n",
+            }
+            n2 = extract_tables(chart_parsed, col, clear_existing=False)
+            self.assertGreater(n2, 0)
+            res = query_table("Explain Table 7 on which page number?", col)
+            self.assertTrue(any("table 7" in r["table_name"].lower() for r in res))
+        finally:
+            conn = get_db()
+            conn.execute("DELETE FROM financial_data WHERE collection_name = ?", (col,))
+            conn.commit()
+            conn.close()
 
 
 if __name__ == "__main__":

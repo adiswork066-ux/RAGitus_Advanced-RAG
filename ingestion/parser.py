@@ -55,16 +55,23 @@ def parse_with_pymupdf4llm(pdf_path: str, progress_callback=None) -> str:
         if progress_callback:
             progress_callback(start, max(1, total_pages), f"Parsing pages {batch[0] + 1}-{batch[-1] + 1}/{total_pages}...")
         try:
-            chunk_md = pymupdf4llm.to_markdown(
+            page_items = pymupdf4llm.to_markdown(
                 pdf_path,
                 pages=batch,
                 graphics_limit=4000,
                 use_ocr=False,
+                page_chunks=True,
+            )
+            batch_md = "\n\n".join(
+                f"[Page {item.get('metadata', {}).get('page_number') or (batch[idx] + 1)}]\n{item.get('text', '').strip()}"
+                for idx, item in enumerate(page_items)
+                if isinstance(item, dict)
             )
         except Exception as exc:
             logger.warning(f"PyMuPDF4LLM batch fallback on pages {batch}: {exc}")
             chunk_md = pymupdf4llm.to_markdown(pdf_path, pages=batch)
-        parts.append(chunk_md)
+            batch_md = f"[Page {batch[0] + 1}]\n{chunk_md}"
+        parts.append(batch_md)
         if progress_callback:
             progress_callback(batch[-1] + 1, max(1, total_pages), f"Parsed {batch[-1] + 1}/{total_pages} pages")
 
@@ -84,7 +91,7 @@ def parse_with_ocr(pdf_path: str, progress_callback=None) -> str:
         mat = fitz.Matrix(2.0, 2.0)
         pix = page.get_pixmap(matrix=mat)
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-        full_text.append(f"## Page {page_num+1}\n\n{pytesseract.image_to_string(img)}")
+        full_text.append(f"[Page {page_num+1}]\n## Page {page_num+1}\n\n{pytesseract.image_to_string(img)}")
         logger.info(f"OCR done page {page_num+1}")
         if progress_callback:
             progress_callback(page_num + 1, max(1, total_pages), f"OCR done page {page_num + 1}/{total_pages}")
@@ -116,11 +123,17 @@ def parse_pdf(pdf_path: str, progress_callback=None) -> dict:
 def parse_pdf_cached(pdf_path: str, progress_callback=None) -> dict:
     cache_path = pdf_path + ".cache.json"
     if os.path.exists(cache_path):
-        logger.info(f"Cache hit: {cache_path}")
-        if progress_callback:
-            progress_callback(1, 1, "Loaded parsed text from cache")
-        with open(cache_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                cached = json.load(f)
+            if "[Page " in cached.get("content", ""):
+                logger.info(f"Cache hit: {cache_path}")
+                if progress_callback:
+                    progress_callback(1, 1, "Loaded parsed text from cache")
+                return cached
+            logger.info(f"Upgrading legacy cache without page markers: {cache_path}")
+        except Exception as exc:
+            logger.warning(f"Ignoring unreadable parse cache ({exc})")
     result = parse_pdf(pdf_path, progress_callback=progress_callback)
     with open(cache_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False)

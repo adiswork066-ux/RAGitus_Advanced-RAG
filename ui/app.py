@@ -101,82 +101,157 @@ html, body, [data-testid="stAppViewContainer"] {{
 }}
 [data-testid="stAppViewContainer"] {{ background-color: {T['bg']} !important; }}
 [data-testid="stHeader"] {{ background-color: transparent !important; }}
-.block-container {{ padding-top: 1rem !important; }}
+[data-testid="stMainBlockContainer"],
+.block-container {{
+    max-width: 920px !important;
+    margin: 0 auto !important;
+    padding: 1.1rem 1.5rem 2.5rem !important;
+}}
+[data-testid="stHeader"] {{ background-color: transparent !important; }}
 footer {{ display: none !important; }}
 
+/* ── Minimalist AI-Agent Sidebar ── */
 [data-testid="stSidebar"] {{
     background-color: {T['sidebar_bg']} !important;
     border-right: 1px solid {T['border']} !important;
-    width: 92px !important;
+    min-width: 210px !important;
+    max-width: 210px !important;
+    width: 210px !important;
 }}
-[data-testid="stSidebar"] > div:first-child {{
-    padding: 16px 8px !important;
-    display: flex; flex-direction: column; align-items: center; height: 100%;
+[data-testid="stSidebarUserContent"] {{
+    padding: 14px 12px 16px 12px !important;
 }}
-.sidebar-brand-logo {{
-    display: flex; justify-content: center;
-    margin-bottom: 24px; padding-top: 4px; color: {T['text']};
+[data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] {{
+    min-height: calc(100vh - 76px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+}}
+.sidebar-brand {{
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 10px 14px 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid {T['border']};
+}}
+.sidebar-brand-text {{
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-size: 16px; font-weight: 700; letter-spacing: -0.02em;
+    color: {T['text']};
+}}
+.sidebar-brand-badge {{
+    font-family: 'JetBrains Mono', monospace !important;
+    font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 9999px;
+    background: {T['pill_bg']}; color: {T['pill_text']}; border: 1px solid {T['pill_border']};
 }}
 .stSidebar button {{
-    border: none !important; background: transparent !important;
-    color: {T['text_dim']} !important; padding: 12px 0 !important;
-    border-radius: 12px !important; font-size: 11px !important;
+    border: 1px solid transparent !important; background: transparent !important;
+    color: {T['text_dim']} !important; padding: 8px 12px !important;
+    border-radius: 10px !important; font-size: 13px !important;
     font-weight: 500 !important; width: 100% !important;
-    display: flex !important; flex-direction: column !important;
-    align-items: center !important; gap: 5px !important;
-    box-shadow: none !important; line-height: 1.2 !important;
+    display: flex !important; align-items: center !important; justify-content: flex-start !important;
+    box-shadow: none !important; line-height: 1.3 !important;
+    transition: background 0.15s ease, color 0.15s ease !important;
 }}
 .stSidebar button:hover {{
     background: {T['surface_hover']} !important; color: {T['text']} !important;
 }}
-.sidebar-spacer {{ flex-grow: 1; }}
+.stSidebar .nav-active button {{
+    background: {T['surface_hover']} !important;
+    border-color: {T['border']} !important;
+    color: {T['text']} !important;
+    font-weight: 600 !important;
+}}
+[data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(.sidebar-footer-push) {{
+    margin-top: auto !important;
+    padding-top: 12px !important;
+    border-top: 1px solid {T['border']} !important;
+}}
+.sidebar-profile-card {{
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 10px; margin-top: 6px;
+    border-radius: 10px; background: {T['surface']}; border: 1px solid {T['border']};
+}}
 .sidebar-avatar {{
-    width: 36px; height: 36px; border-radius: 10px;
+    width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
     background: {T['accent']}; color: {T['accent_text']};
     display: flex; align-items: center; justify-content: center;
-    font-size: 13px; font-weight: 600; position: relative; margin-top: 12px;
+    font-size: 12px; font-weight: 700; position: relative;
 }}
 .sidebar-avatar-dot {{
     position: absolute; bottom: -2px; right: -2px;
-    width: 10px; height: 10px; border-radius: 50%;
+    width: 9px; height: 9px; border-radius: 50%;
     background: #10B981; border: 2px solid {T['sidebar_bg']};
 }}
+.sidebar-profile-meta {{
+    display: flex; flex-direction: column; min-width: 0;
+}}
+.sidebar-profile-name {{
+    font-size: 12.5px; font-weight: 600; color: {T['text']}; line-height: 1.2;
+}}
+.sidebar-profile-sub {{
+    font-size: 10.5px; color: {T['text_faint']}; line-height: 1.2; margin-top: 2px;
+}}
+
+/* ── Top Header Utility Bar ── */
 .status-pill {{
     display: inline-flex; align-items: center; gap: 8px;
-    padding: 6px 16px; border-radius: 9999px;
+    padding: 5px 13px; border-radius: 9999px;
     background: {T['surface']}; border: 1px solid {T['border']};
     font-size: 12px; color: {T['text_dim']};
 }}
 .status-dot {{ width: 7px; height: 7px; border-radius: 50%; background: #10B981; }}
-.hero-wrapper {{ text-align: center; margin-top: 40px; margin-bottom: 32px; }}
-.hero-title-group {{ display: flex; align-items: center; justify-content: center; gap: 16px; }}
-.hero-brand-name {{ font-size: 64px; font-weight: 600; color: {T['text']}; letter-spacing: -0.03em; line-height: 1; }}
-.hero-sub {{ font-size: 16px; color: {T['text_dim']}; margin-top: 12px; font-weight: 400; }}
-.console-container {{ max-width: 920px; margin: 0 auto; padding: 0 20px; }}
-
-[data-testid="stChatInput"] {{ padding: 0 !important; }}
-[data-testid="stChatInput"] > div {{
-    border-radius: 24px !important; border: 1px solid {T['border']} !important;
-    background: {T['input_bg']} !important;
-    box-shadow: 0 10px 25px -5px rgba(0,0,0,0.06) !important;
-    padding: 16px 20px 14px 20px !important; min-height: 140px !important;
-    display: flex !important; flex-direction: column !important; justify-content: space-between !important;
+.st-key-theme_btn {{
+    display: flex !important; justify-content: flex-end !important;
 }}
-[data-testid="stChatInput"] textarea {{ font-size: 15px !important; color: {T['text']} !important; background: transparent !important; }}
+.st-key-theme_btn button {{
+    border-radius: 9999px !important; padding: 5px 14px !important;
+    font-size: 12px !important; font-weight: 500 !important;
+    border: 1px solid {T['border']} !important;
+    background: {T['surface']} !important; color: {T['text_dim']} !important;
+    width: auto !important; min-height: unset !important;
+}}
+.st-key-theme_btn button:hover {{
+    background: {T['surface_hover']} !important; color: {T['text']} !important;
+}}
+
+/* ── Hero Landing ── */
+.hero-wrapper {{ text-align: center; margin-top: 84px; margin-bottom: 26px; }}
+.hero-brand-name {{ font-size: 56px; font-weight: 700; color: {T['text']}; letter-spacing: -0.04em; line-height: 1; }}
+.hero-sub {{ font-size: 15px; color: {T['text_dim']}; margin-top: 12px; font-weight: 400; }}
+.console-container {{ max-width: 680px; margin: 0 auto 24px; padding: 0; }}
+
+/* ── Chat Input ── */
+[data-testid="stBottomBlockContainer"] {{
+    background: transparent !important;
+}}
+[data-testid="stChatInput"] {{ max-width: 872px !important; margin: 0 auto !important; padding: 0 !important; }}
+[data-testid="stChatInput"] > div {{
+    border-radius: 20px !important; border: 1px solid {T['border']} !important;
+    background: {T['input_bg']} !important;
+    box-shadow: 0 8px 24px -6px rgba(0,0,0,0.22) !important;
+    padding: 12px 16px !important; min-height: 62px !important;
+}}
+[data-testid="stChatInput"] textarea {{ font-size: 14.5px !important; color: {T['text']} !important; background: transparent !important; }}
 [data-testid="stChatInput"] textarea::placeholder {{ color: {T['text_faint']} !important; }}
 [data-testid="stChatInput"] button {{
     border-radius: 50% !important; background-color: {T['accent']} !important;
-    color: {T['accent_text']} !important; width: 40px !important; height: 40px !important; border: none !important;
+    color: {T['accent_text']} !important; width: 36px !important; height: 36px !important; border: none !important;
 }}
 
-.file-upload-wrapper {{ position: relative; top: -52px; left: 18px; z-index: 10; width: fit-content; }}
-[data-testid="stFileUploader"] {{ border: none !important; padding: 0 !important; background: transparent !important; }}
-[data-testid="stFileUploader"] section {{ padding: 0 !important; min-height: unset !important; background: transparent !important; }}
-[data-testid="stFileUploader"] section > div {{ padding: 0 !important; }}
-[data-testid="stFileUploader"] button {{
-    border-radius: 20px !important; border: 1px solid {T['border']} !important;
+/* ── Popover & File Uploader Clean Styling ── */
+[data-testid="stPopover"] > div > button {{
+    border-radius: 9999px !important; border: 1px solid {T['border']} !important;
     background: {T['surface']} !important; color: {T['text_dim']} !important;
-    font-size: 12px !important; font-weight: 500 !important; padding: 5px 14px !important;
+    font-size: 12px !important; font-weight: 500 !important; padding: 6px 14px !important;
+    white-space: nowrap !important; width: 100% !important;
+}}
+[data-testid="stPopover"] > div > button:hover {{
+    background: {T['surface_hover']} !important; color: {T['text']} !important;
+}}
+[data-testid="stFileUploaderDropzone"] {{
+    border-radius: 12px !important; border: 1px dashed {T['border']} !important;
+    background: {T['surface']} !important; padding: 14px !important;
 }}
 
 .progress-wrap {{
@@ -196,37 +271,37 @@ footer {{ display: none !important; }}
     border-radius: 9999px; transition: width 0.1s ease;
 }}
 
-.try-label {{ text-align: center; font-size: 12px; color: {T['text_faint']}; margin-top: -20px; margin-bottom: 16px; }}
 .stButton > button {{
-    border-radius: 20px !important; border: 1px solid {T['border']} !important;
+    border-radius: 9999px !important; border: 1px solid {T['border']} !important;
     background: {T['surface']} !important; color: {T['text_dim']} !important;
-    font-size: 12px !important; font-weight: 500 !important; padding: 6px 16px !important;
+    font-size: 12px !important; font-weight: 500 !important; padding: 6px 14px !important;
     box-shadow: 0 1px 2px rgba(0,0,0,0.02) !important;
+    white-space: nowrap !important;
 }}
 .stButton > button:hover {{ background: {T['surface_hover']} !important; color: {T['text']} !important; }}
 
-.chat-header {{
-    max-width: 920px; margin: 0 auto 8px; padding: 0 20px;
-    display: flex; align-items: center; justify-content: space-between;
+[data-testid="stVerticalBlockBorderWrapper"]:has(.toolbar-marker),
+[data-testid="stLayoutWrapper"]:has(.toolbar-marker) > div {{
+    background: {T['surface']} !important;
+    border-color: {T['border']} !important;
+    border-radius: 14px !important;
+    padding: 8px 12px !important;
+    margin: 6px 0 18px 0 !important;
 }}
-.chat-header-left {{ display: flex; align-items: center; gap: 8px; }}
+[data-testid="stElementContainer"]:has(.toolbar-marker) {{
+    display: none !important;
+}}
 .active-doc-pill {{
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; align-items: center; gap: 7px;
     padding: 5px 12px; border-radius: 9999px;
     background: {T['surface_hover']}; border: 1px solid {T['border']};
-    font-size: 12px; color: {T['text_dim']}; font-weight: 500;
+    font-family: 'JetBrains Mono', monospace !important;
+    font-size: 11.5px; color: {T['text']}; font-weight: 500;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }}
-.active-doc-dot {{ width: 6px; height: 6px; border-radius: 50%; background: #10B981; }}
-.chat-header-right {{ display: flex; gap: 6px; }}
-.action-btn {{
-    padding: 5px 12px; border-radius: 9999px;
-    border: 1px solid {T['border']}; background: {T['surface']};
-    color: {T['text_dim']}; font-size: 11px; font-weight: 500;
-    cursor: pointer; font-family: inherit;
-}}
-.action-btn:hover {{ background: {T['surface_hover']}; color: {T['text']}; }}
+.active-doc-dot {{ width: 6px; height: 6px; border-radius: 50%; background: #10B981; flex-shrink: 0; }}
 
-.chat-wrap {{ max-width: 920px; margin: 0 auto; padding: 16px 20px 80px; }}
+.chat-wrap {{ padding: 4px 0 72px; }}
 .msg-user {{ display: flex; justify-content: flex-end; margin-bottom: 18px; }}
 .msg-ai   {{ display: flex; justify-content: flex-start; margin-bottom: 16px; gap: 12px; }}
 .bubble-user {{
@@ -447,25 +522,18 @@ footer {{ display: none !important; }}
     border-radius: 10px !important; border: 1px solid {T['border']} !important;
     background: {T['surface']} !important; font-size: 13px !important; color: {T['text']} !important;
 }}
-
-.theme-toggle-btn button {{
-    width: 36px !important; height: 36px !important; border-radius: 50% !important;
-    padding: 0 !important; display: flex !important; align-items: center !important;
-    justify-content: center !important; border: 1px solid {T['border']} !important;
-    background: {T['surface']} !important; color: {T['text_dim']} !important;
-    box-shadow: none !important;
+.stSidebar .st-key-nav_{st.session_state.view} button {{
+    background: {T['surface_hover']} !important;
+    border-color: {T['border']} !important;
+    color: {T['text']} !important;
+    font-weight: 600 !important;
 }}
-.theme-toggle-btn button:hover {{ background: {T['surface_hover']} !important; color: {T['text']} !important; }}
 </style>
 """, unsafe_allow_html=True)
 
 # ── Icons ─────────────────────────────────────────────────────────────────
-ICON_COL = '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16"/><path d="M6 18v-8"/><path d="M10 18v-8"/><path d="M14 18v-8"/><path d="M18 18v-8"/><path d="M12 2L2 7h20L12 2z"/></svg>'
-ICON_COL_SM = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16"/><path d="M6 18v-8"/><path d="M10 18v-8"/><path d="M14 18v-8"/><path d="M18 18v-8"/><path d="M12 2L2 7h20L12 2z"/></svg>'
 ICON_DOC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>'
-ICON_AI = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>'
-ICON_SUN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>'
-ICON_MOON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+ICON_AI = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>'
 ICON_EYE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
 ICON_BOLT = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
 ICON_CLOCK = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
@@ -492,37 +560,46 @@ selected_doc = st.session_state.active_doc
 
 # ── Sidebar ───────────────────────────────────────────────────────────────
 with st.sidebar:
-    st.markdown(f'<div class="sidebar-brand-logo">{ICON_COL_SM}</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sidebar-brand"><span class="sidebar-brand-text">RAGitus</span>'
+        '<span class="sidebar-brand-badge">Agent</span></div>',
+        unsafe_allow_html=True,
+    )
     for key, label in SIDEBAR_ITEMS:
         if st.button(label, use_container_width=True, key=f"nav_{key}"):
             set_view(key)
             st.rerun()
-    st.markdown('<div class="sidebar-spacer"></div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="sidebar-footer-push"></div>', unsafe_allow_html=True)
     if st.button("Help", use_container_width=True, key="nav_help"):
         set_view("help")
         st.rerun()
-    st.markdown('<div class="sidebar-avatar">A<div class="sidebar-avatar-dot"></div></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sidebar-profile-card">'
+        '<div class="sidebar-avatar">A<div class="sidebar-avatar-dot"></div></div>'
+        '<div class="sidebar-profile-meta">'
+        '<div class="sidebar-profile-name">Aditya</div>'
+        '<div class="sidebar-profile-sub">Workspace</div>'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
 
 # ── Header ────────────────────────────────────────────────────────────────
 status_text = "All systems operational" if api_online else "Backend unreachable"
 status_color = "#10B981" if api_online else "#EF4444"
 
-h1, h2, h3 = st.columns([1, 2, 1])
-with h2:
-    st.markdown(f"""
-    <div class="status-pill" style="margin:0 auto;width:fit-content;">
-      <div class="status-dot" style="background:{status_color};"></div>
-      <span>System status: <span style="color:{status_color};font-weight:500;">{status_text}</span></span>
-    </div>""", unsafe_allow_html=True)
-with h3:
-    hc1, hc2, _ = st.columns([1, 1, 2])
-    with hc1:
-        st.markdown('<div class="theme-toggle-btn">', unsafe_allow_html=True)
-        theme_clicked = st.button("Theme", key="theme_btn", help="Toggle theme")
-        st.markdown('</div>', unsafe_allow_html=True)
-        if theme_clicked:
-            toggle_theme()
-            st.rerun()
+top_l, top_r = st.columns([5, 1.4], vertical_alignment="center")
+with top_l:
+    st.markdown(
+        f'<div class="status-pill"><div class="status-dot" style="background:{status_color};"></div>'
+        f'<span>System status: <span style="color:{status_color};font-weight:500;">{status_text}</span></span></div>',
+        unsafe_allow_html=True,
+    )
+with top_r:
+    theme_lbl = "Light mode" if st.session_state.dark_mode else "Dark mode"
+    if st.button(theme_lbl, key="theme_btn", help="Switch light/dark appearance"):
+        toggle_theme()
+        st.rerun()
 
 # ── Custom progress bar helper ────────────────────────────────────────────
 progress_placeholder = st.empty()
@@ -912,8 +989,8 @@ else:
 
             st.markdown(_beautify_markdown(render_content), unsafe_allow_html=True)
 
-            if tables or content:
-                c_tbl, c_cpy = st.columns([3, 1])
+            if tables:
+                c_tbl, c_cpy, _ = st.columns([2, 1.5, 2.5])
                 with c_tbl:
                     for t_idx, df in enumerate(tables):
                         lbl = f"Interactive Table ({len(df)} rows)" if len(tables) == 1 else f"Table {t_idx + 1} ({len(df)} rows)"
@@ -926,6 +1003,11 @@ else:
                                 mime="text/csv",
                                 key=f"csv_{msg_idx}_{t_idx}",
                             )
+                with c_cpy:
+                    with st.expander("Copy Markdown", expanded=False):
+                        st.code(content, language="markdown")
+            elif content:
+                c_cpy, _ = st.columns([1.6, 4.4])
                 with c_cpy:
                     with st.expander("Copy Markdown", expanded=False):
                         st.code(content, language="markdown")
@@ -1041,84 +1123,89 @@ else:
         })
         st.rerun()
 
+    def _render_doc_selector_or_pill(doc_list, active_doc_name, key_suffix):
+        if len(doc_list) > 1:
+            idx = doc_list.index(active_doc_name) if active_doc_name in doc_list else 0
+            picked = st.selectbox(
+                "Document",
+                doc_list,
+                index=idx,
+                format_func=lambda d: d.replace("_", " "),
+                label_visibility="collapsed",
+                key=f"doc_switcher_{key_suffix}",
+            )
+            if picked != st.session_state.active_doc:
+                st.session_state.active_doc = picked
+                st.rerun()
+        elif active_doc_name:
+            doc_disp = _html.escape(active_doc_name.replace("_", " "))
+            st.markdown(
+                f'<div class="active-doc-pill"><div class="active-doc-dot"></div>{ICON_DOC} {doc_disp}</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                '<div class="active-doc-pill"><span style="opacity:0.7;">No document loaded</span></div>',
+                unsafe_allow_html=True,
+            )
+
     # ── Landing (no messages) ──
     if not st.session_state.messages:
-        st.markdown(f"""
-        <div class="hero-wrapper">
-          <div class="hero-title-group">
-            <div style="color:{T['text']}">{ICON_COL}</div>
-            <div class="hero-brand-name">RAGitus</div>
-          </div>
-          <div class="hero-sub">Precision context. Unbounded answers.</div>
-        </div>""", unsafe_allow_html=True)
+        st.markdown(
+            '<div class="hero-wrapper">'
+            '<div class="hero-brand-name">RAGitus</div>'
+            '<div class="hero-sub">Precision context. Unbounded answers.</div>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
 
         st.markdown('<div class="console-container">', unsafe_allow_html=True)
-        query = st.chat_input("Ask anything. Your AI research assistant is ready.")
-
-        st.markdown('<div class="file-upload-wrapper">', unsafe_allow_html=True)
-        uploaded = st.file_uploader("Add files", type=["pdf"], label_visibility="collapsed")
+        ingest_landing = False
+        uploaded = None
+        with st.container(border=True):
+            st.markdown('<span class="toolbar-marker"></span>', unsafe_allow_html=True)
+            l_doc, l_up = st.columns([3.4, 1.5], vertical_alignment="center")
+            with l_doc:
+                _render_doc_selector_or_pill(docs, selected_doc, "landing")
+            with l_up:
+                with st.popover("+ Upload PDF", use_container_width=True):
+                    uploaded = st.file_uploader("Select a PDF file", type=["pdf"], key="landing_upload")
+                    ingest_landing = bool(uploaded and st.button("Ingest PDF", use_container_width=True, key="ingest_btn"))
         st.markdown('</div>', unsafe_allow_html=True)
+        if ingest_landing and uploaded is not None:
+            _run_ingest_ui(uploaded)
 
-        if uploaded:
-            if st.button("Ingest PDF", use_container_width=True, key="ingest_btn"):
-                _run_ingest_ui(uploaded)
-
-        st.markdown('<div class="try-label">Try asking about</div>', unsafe_allow_html=True)
-        c1, c2, c3, c4 = st.columns(4)
-        pill_query = None
-        with c1:
-            if st.button("Research papers", use_container_width=True): pill_query = "Summarize key findings in the research papers."
-        with c2:
-            if st.button("Technical docs", use_container_width=True): pill_query = "Explain the technical architecture described."
-        with c3:
-            if st.button("Company data", use_container_width=True): pill_query = "Extract key operational and company data."
-        with c4:
-            if st.button("Market analysis", use_container_width=True): pill_query = "Provide a market analysis breakdown."
-
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        active_query = query or pill_query
-        if active_query:
+        query = st.chat_input("Ask anything about your documents...")
+        if query:
             if not selected_doc and docs:
                 st.session_state.active_doc = docs[0]
                 selected_doc = docs[0]
             st.markdown('<div class="chat-wrap">', unsafe_allow_html=True)
-            run_query(active_query, selected_doc)
+            run_query(query, selected_doc)
             st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Active chat ──
     else:
-        # Document selector + action buttons
-        doc_display = selected_doc.replace("_", " ").title() if selected_doc else "No document"
-        st.markdown(f"""
-        <div class="chat-header">
-          <div class="chat-header-left">
-            <div class="active-doc-pill">
-              <div class="active-doc-dot"></div>
-              {ICON_DOC}&nbsp;{doc_display}
-            </div>
-          </div>
-        </div>""", unsafe_allow_html=True)
-
-        # Doc switcher + action buttons
-        hdr1, hdr2, hdr3, hdr4 = st.columns([3, 1, 1, 1])
-        with hdr1:
-            if len(docs) > 1:
-                new_doc = st.selectbox("", docs, index=docs.index(selected_doc) if selected_doc in docs else 0, label_visibility="collapsed", key="doc_switcher")
-                if new_doc != st.session_state.active_doc:
-                    st.session_state.active_doc = new_doc
+        with st.container(border=True):
+            st.markdown('<span class="toolbar-marker"></span>', unsafe_allow_html=True)
+            t_doc, t_new, t_reset, t_up = st.columns([4.1, 1.3, 1.5, 1.2], vertical_alignment="center")
+            with t_doc:
+                _render_doc_selector_or_pill(docs, selected_doc, "chat")
+            with t_new:
+                if st.button("New chat", key="new_chat_btn", use_container_width=True):
+                    new_chat()
                     st.rerun()
-        with hdr2:
-            if st.button("New chat", key="new_chat_btn"):
-                new_chat()
-                st.rerun()
-        with hdr3:
-            if st.button("Reset memory", key="reset_mem_btn"):
-                reset_memory()
-                st.rerun()
-        with hdr4:
-            uploaded_chat = st.file_uploader("", type=["pdf"], label_visibility="collapsed", key="chat_upload")
-        if uploaded_chat:
+            with t_reset:
+                if st.button("Reset memory", key="reset_mem_btn", use_container_width=True):
+                    reset_memory()
+                    st.rerun()
+            ingest_chat = False
+            uploaded_chat = None
+            with t_up:
+                with st.popover("+ PDF", use_container_width=True):
+                    uploaded_chat = st.file_uploader("Upload another PDF", type=["pdf"], key="chat_upload")
+                    ingest_chat = bool(uploaded_chat and st.button("Ingest PDF", use_container_width=True, key="ingest_chat_btn"))
+        if ingest_chat and uploaded_chat is not None:
             _run_ingest_ui(uploaded_chat)
 
         # Messages
