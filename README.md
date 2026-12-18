@@ -40,11 +40,7 @@ User Query (POST /ask, UTF-8 streaming)
 - **Page-preserving parsing & table protection:** Prefixes parsed pages with `[Page N]` and keeps `Table | Exhibit | Schedule` captions attached inside protected table chunks (`extract_table_chunks`).
 - **Direct `Table N` routing:** Routes `Table N` queries to `hybrid`, prioritizes exact `Table N` rows in SQLite (`Layer 0`), boosts table chunks (`1.55x`) in BM25, skips redundant HyDE calls, and injects matched table chunks ahead of general prose.
 - **Hybrid + CRAG pipeline:** Combines batched dense search (ChromaDB + Ollama `mxbai-embed-large`), sparse BM25 (`rank_bm25`), Reciprocal Rank Fusion (RRF), and FlashRank cross-encoder reranking (`ms-marco-TinyBERT-L-2-v2`).
-
-### Minimalist AI-Agent UI
-- **Editorial typography & themes:** Styled with `Space Grotesk`, `Plus Jakarta Sans`, `Source Serif 4` callouts, and `JetBrains Mono` metric badges across dark and light modes, with emoji stripping and citation pills.
-- **Structured output inspection:** Renders auto-extracted KPI highlight chips, expandable interactive tables with CSV export, Markdown copy drawer, live multi-stage ingestion progress bar, and referenced figure previews.
-- **Clean workspace rail:** Pinned left sidebar (`Chat`, `Docs`, `History`, `Prompts`, `Analytics`, `Settings`, `Help`), document switcher, popover PDF upload, `New chat`, and `Reset memory`.
+- 
 
 ### DevSecOps, Containers & Kubernetes
 - **Multi-stage Docker build:** `python:3.14.5-slim` builder + runtime image running as non-root `uid=10001` (`appuser`) with `tesseract-ocr` and container `HEALTHCHECK`.
