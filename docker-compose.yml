@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ragitus:v1
+    image: ragitus:v5
     container_name: ragitus-api
     ports:
       - "${API_HOST_PORT:-8000}:8000"
@@ -17,6 +17,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ragitus_pdfs:/app/data/pdfs
+      - ragitus_visuals:/app/data/visuals
       - ragitus_vectorstore:/app/vectorstore
       - ragitus_logs:/app/logs
       - ragitus_flashrank:/app/.cache/flashrank
@@ -32,7 +33,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ragitus:v1
+    image: ragitus:v5
     container_name: ragitus-ui
     command: ["streamlit", "run", "ui/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
     ports:
@@ -52,6 +53,7 @@ services:
 
 volumes:
   ragitus_pdfs:
+  ragitus_visuals:
   ragitus_vectorstore:
   ragitus_logs:
   ragitus_flashrank:

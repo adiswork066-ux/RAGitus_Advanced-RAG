@@ -1,4 +1,5 @@
 import sys, os, pickle, re, json, tempfile
+from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, r"C:\advanced-rag")
 
 from groq import Groq
@@ -6,6 +7,7 @@ from dotenv import load_dotenv
 from rank_bm25 import BM25Okapi
 from flashrank import Ranker, RerankRequest
 from ingestion.embedder import get_collection
+from llm.classifier import is_visual_query
 from config import DENSE_TOP_K, SPARSE_TOP_K, RERANK_TOP_K
 
 load_dotenv()
@@ -47,25 +49,42 @@ def load_bm25(collection):
     return build_and_save_bm25(collection)
 
 
+def dense_search_batch(queries: list[str], collection, k: int = DENSE_TOP_K) -> list[dict]:
+    """Run a single batched Chroma query across all query variants to avoid serial Ollama calls."""
+    clean_queries = [q for q in queries if q and q.strip()]
+    if not clean_queries:
+        return []
+    results = collection.query(query_texts=clean_queries, n_results=k)
+    chunks = []
+    docs_lists = results.get("documents") or []
+    metas_lists = results.get("metadatas") or []
+    for q_idx, docs in enumerate(docs_lists):
+        metas = metas_lists[q_idx] if q_idx < len(metas_lists) else [{} for _ in docs]
+        for i, doc_text in enumerate(docs):
+            meta = metas[i] if i < len(metas) else {}
+            chunks.append({"text": doc_text, "metadata": meta, "source": "dense"})
+    return chunks
+
+
 def dense_search(query, collection, k=DENSE_TOP_K):
-    results = collection.query(query_texts=[query], n_results=k)
-    return [
-        {"text": results["documents"][0][i], "metadata": results["metadatas"][0][i], "source": "dense"}
-        for i in range(len(results["documents"][0]))
-    ]
+    return dense_search_batch([query], collection, k=k)
 
 
 def bm25_search(query, bm25, all_docs, k=SPARSE_TOP_K):
     tokens = re.sub(r'[^\w\s]', ' ', query.lower()).split()
     scores = bm25.get_scores(tokens)
+    visual_intent = is_visual_query(query)
 
+    metadatas = all_docs.get("metadatas") or [{} for _ in all_docs["documents"]]
     for i, doc in enumerate(all_docs["documents"]):
         if doc.startswith(("COVER PAGE", "DOCUMENT METADATA", "DOCUMENT SIGNATURES")):
             scores[i] *= 1.5
+        elif visual_intent and (metadatas[i] or {}).get("chunk_type") == "visual":
+            scores[i] *= 1.45
 
     top_k = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:k]
     return [
-        {"text": all_docs["documents"][i], "metadata": all_docs["metadatas"][i], "source": "bm25"}
+        {"text": all_docs["documents"][i], "metadata": metadatas[i], "source": "bm25"}
         for i in top_k
     ]
 
@@ -83,12 +102,16 @@ def rerank(query, chunks, top_k=RERANK_TOP_K):
     """Rerank chunks and return (chunks, max_relevance_score) for CRAG."""
     if not chunks:
         return [], 0.0
-    passages = [{"id": i, "text": c["text"]} for i, c in enumerate(chunks)]
-    results = get_reranker().rerank(RerankRequest(query=query, passages=passages))
-    top = sorted(results, key=lambda x: x["score"], reverse=True)[:top_k]
-    top_chunks = [chunks[r["id"]] for r in top]
-    max_score = top[0]["score"] if top else 0.0
-    return top_chunks, max_score
+    try:
+        passages = [{"id": i, "text": c["text"]} for i, c in enumerate(chunks)]
+        results = get_reranker().rerank(RerankRequest(query=query, passages=passages))
+        top = sorted(results, key=lambda x: x["score"], reverse=True)[:top_k]
+        top_chunks = [chunks[r["id"]] for r in top]
+        max_score = top[0]["score"] if top else 0.0
+        return top_chunks, max_score
+    except Exception as exc:
+        print(f"[Reranker fallback to RRF order: {exc}]")
+        return chunks[:top_k], 0.5
 
 
 def should_use_hyde(query: str) -> bool:
@@ -147,21 +170,29 @@ def retrieve(query: str, collection_name: str, query_variants: list[str] = None)
     collection = get_collection(collection_name)
     bm25, all_docs = load_bm25(collection)
 
-    variants = query_variants if query_variants else [query]
-
+    variants = list(dict.fromkeys(q for q in (query_variants or [query]) if q and q.strip())) or [query]
     all_dense, all_sparse = [], []
+    visual_intent = is_visual_query(query)
 
-    # Dense search on all variants
-    for q in variants:
-        all_dense.extend(dense_search(q, collection))
+    # Batch dense variants into one Chroma/Ollama call while running BM25 + optional HyDE concurrently.
+    def _run_bm25():
+        res = []
+        for q in variants:
+            res.extend(bm25_search(q, bm25, all_docs))
+        return res
 
-    # HyDE only for short/vague queries
-    if should_use_hyde(query):
-        all_dense.extend(hyde_search(query, collection))
-
-    # BM25 on all variants
-    for q in variants:
-        all_sparse.extend(bm25_search(q, bm25, all_docs))
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        dense_fut = pool.submit(dense_search_batch, variants, collection)
+        bm25_fut = pool.submit(_run_bm25)
+        hyde_fut = (
+            pool.submit(hyde_search, query, collection)
+            if (not visual_intent and should_use_hyde(query))
+            else None
+        )
+        all_dense.extend(dense_fut.result())
+        all_sparse.extend(bm25_fut.result())
+        if hyde_fut is not None:
+            all_dense.extend(hyde_fut.result())
 
     # Financial keyword fallback
     fin_keywords = ["net income", "net profit", "total assets", "provision for income taxes"]
@@ -211,10 +242,29 @@ def retrieve(query: str, collection_name: str, query_variants: list[str] = None)
     final_chunks, crag_status = corrective_retrieve(reranked, max_score, query, collection_name)
     print(f"[CRAG: {crag_status} | score: {max_score:.3f}]")
 
-    # Inject metadata at front
+    # Inject metadata and targeted visual chunks at front
+    visual_chunks = []
+    fig_nums = re.findall(r"\b(?:fig(?:ure)?|chart|diagram|exhibit|graph|plot)\s*[-.:#]?\s*(\d+)\b", query.lower())
+    page_nums = re.findall(r"\bpage\s*(\d+)\b", query.lower())
+    metadatas = all_docs.get("metadatas") or [{} for _ in all_docs["documents"]]
+    if visual_intent or fig_nums or page_nums:
+        for i, doc in enumerate(all_docs["documents"]):
+            meta = metadatas[i] or {}
+            if meta.get("chunk_type") != "visual":
+                continue
+            label_lower = str(meta.get("figure_label", "")).lower()
+            pno = str(meta.get("page_num", ""))
+            exact_fig = bool(fig_nums and any(re.search(rf"\b{n}\b", label_lower) for n in fig_nums))
+            exact_page = bool(page_nums and pno in page_nums)
+            if exact_fig or exact_page:
+                visual_chunks.insert(0, {"text": doc, "metadata": meta, "source": "visual_exact"})
+            elif visual_intent:
+                visual_chunks.append({"text": doc, "metadata": meta, "source": "visual_intent"})
+
     final = []
     seen_final = set()
-    for chunk in meta_chunks[:3] + final_chunks:
+    # Keep up to 3 directly matched visuals alongside reranked chunks so VLM inspects exact candidates
+    for chunk in meta_chunks[:3] + visual_chunks[:3] + final_chunks:
         key = chunk["text"][:100]
         if key not in seen_final:
             seen_final.add(key)

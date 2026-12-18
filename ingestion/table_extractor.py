@@ -13,6 +13,13 @@ logger.add(os.path.join(LOG_DIR, "table_extractor.log"), rotation="10 MB")
 DB_PATH = os.path.join(os.path.dirname(__file__), "..", "vectorstore", "tables.db")
 YEAR_PATTERN = re.compile(r'\b(?:19|20)\d{2}\b')
 
+# Matches "NUM · 10^EXP" / "NUM x 10^EXP" / "NUM × 10^EXP" style scientific
+# notation, AFTER clean_cell() has converted any <sup>EXP</sup> into ^EXP.
+# Accepts optional spaces around the multiplication symbol and around ^.
+SCI_NOTATION_PATTERN = re.compile(
+    r'^(-?\d+\.?\d*)\s*[·×xX*]\s*10\s*\^\s*(-?\d+)$'
+)
+
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -38,23 +45,42 @@ def get_db():
 
 
 def clean_number(val: str):
-    import re
-    # strip HTML tags and <br> before parsing
-    val = re.sub(r'<[^>]+>', '', val)
-    val = val.strip().replace("$", "").replace(",", "").replace(" ", "")
+    val = val.strip()
     if not val or val in ("-", "—", ""):
         return None
+
+    # Scientific notation (e.g. "3.3·10^18" after clean_cell converts the
+    # original <sup>18</sup> into ^18). Checked before the generic $/,
+    # stripping below, since "·" and "^" aren't valid in a plain float.
+    sci_match = SCI_NOTATION_PATTERN.match(val)
+    if sci_match:
+        try:
+            mantissa = float(sci_match.group(1))
+            exponent = int(sci_match.group(2))
+            return mantissa * (10 ** exponent)
+        except (ValueError, OverflowError):
+            return None
+
+    val = val.replace("$", "").replace(",", "").replace(" ", "")
+    if not val or val in ("-", "—", ""):
+        return None
+    is_percentage = val.endswith("%")
+    if is_percentage:
+        val = val[:-1]
     if val.startswith("(") and val.endswith(")"):
         try:
-            return -float(val[1:-1])
-        except:
+            num = -float(val[1:-1])
+            return num
+        except ValueError:
             return None
     try:
         num = float(val)
+        if is_percentage:
+            return num
         if num < 100 and len(val) <= 3:
             return None
         return num
-    except:
+    except ValueError:
         return None
 
 
@@ -103,9 +129,16 @@ def normalize_headers(headers: list, context: str, table_text: str = "", doc_yea
 
 
 def clean_cell(val: str) -> str:
-    import re
+    # Convert <sup>EXP</sup> into "^EXP" BEFORE stripping tags, so exponent
+    # semantics survive (e.g. "10<sup>18</sup>" -> "10^18" instead of the
+    # tags being dropped and "10" + "18" silently concatenating into the
+    # nonsensical "1018").
+    val = re.sub(r'<sup>\s*(.*?)\s*</sup>', r'^\1', val, flags=re.IGNORECASE)
     val = re.sub(r'<br\s*/?>', ' ', val)
     val = re.sub(r'\*+', '', val)
+    # Markdown italic underscores (e.g. "_._3_") survive if not stripped,
+    # and silently break float parsing downstream via a bare except.
+    val = re.sub(r'_+', '', val)
     val = re.sub(r'<[^>]+>', '', val)
     val = re.sub(r'\s+', ' ', val).strip()
     return val
@@ -138,6 +171,94 @@ def parse_markdown_table(table_text: str):
         if cells:
             rows.append(cells)
     return headers, rows
+
+
+def merge_scientific_fragments(row: list) -> list:
+    """
+    Some PDF-to-markdown conversions fragment a single scientific-notation
+    number across two adjacent table cells — e.g. "3.3·10^18" ends up as
+    one cell "3.3·" (mantissa + multiplication symbol, no valid number on
+    its own) immediately followed by a cell "10^18" (a bare exponent with
+    no mantissa). Neither cell parses correctly alone.
+
+    This detects that specific pattern — a cell ending in a bare ·/×/x
+    with nothing after it, followed by a cell matching exactly "10^N" —
+    and merges them into one combined value in the first cell's position,
+    setting the second cell to "" rather than removing it. Blanking
+    instead of deleting keeps the row's cell count unchanged, so column
+    alignment with the header row is preserved and the existing
+    len(row) != len(normalized_headers) guard doesn't misfire on a row
+    this function has legitimately shortened in content but not in length.
+    """
+    merged = list(row)
+    frag_end_pattern = re.compile(r'[·×xX]\s*$')
+    exp_only_pattern = re.compile(r'^10\s*\^\s*-?\d+$')
+
+    for i in range(len(merged) - 1):
+        cell = merged[i].strip()
+        nxt = merged[i + 1].strip()
+        if cell and frag_end_pattern.search(cell) and exp_only_pattern.match(nxt):
+            merged[i] = f"{cell}{nxt}"
+            merged[i + 1] = ""
+
+    return merged
+
+
+def _row_has_numeric(row: list) -> bool:
+    """
+    True if any cell (besides the row label) looks like it contains a
+    number — used only to distinguish a real data row from a header
+    continuation line, NOT to validate that the value is fully parseable.
+
+    Deliberately a loose regex check (any digit present) rather than
+    requiring clean_number() to succeed: a genuine data row like
+    "Products | 36.8% | 37.2% | 36.5%" fails clean_number() today (no %
+    support), which would make it indistinguishable from an actual header
+    row like "| EN-DE | EN-FR |" if this used clean_number() as the test —
+    silently merging real data away as if it were a header line. Checking
+    for a bare digit is enough to tell "header text" (no digits at all)
+    apart from "data, in whatever numeric format" (contains digits),
+    without depending on every numeric format clean_number() happens to
+    support yet.
+    """
+    return any(re.search(r'\d', c) for c in row[1:])
+
+
+def merge_multirow_header(headers: list, rows: list) -> tuple:
+    """
+    Academic-paper-style tables often spread a spanning column group across
+    multiple header lines, e.g.:
+
+        | | BLEU | Training Cost (FLOPs) |
+        | Model | | | |
+        | | EN-DE | EN-FR | EN-DE | EN-FR |
+        | ByteNet | 23.75 | ... |
+
+    parse_markdown_table() only treats the first line as headers, so the
+    later header-only lines ("Model", "EN-DE/EN-FR") get misread as data
+    rows (mostly empty, silently skipped) — and every real data row ends up
+    bound to the wrong, fragmented top-level header instead of the more
+    specific sub-column header.
+
+    This merges any leading rows that contain NO numeric values (a strong
+    signal they're header continuations, not data) into a single combined
+    header, concatenating non-empty text per column position. Stops at the
+    first row containing at least one real numeric value, which is treated
+    as the actual start of the data.
+    """
+    merged = list(headers)
+    remaining = list(rows)
+    skip_words = {"model", "metric"}
+
+    while remaining and not _row_has_numeric(remaining[0]):
+        extra = remaining.pop(0)
+        for i in range(min(len(merged), len(extra))):
+            extra_text = extra[i].strip()
+            if not extra_text or extra_text.lower() in skip_words:
+                continue
+            merged[i] = f"{merged[i]} {extra_text}".strip() if merged[i] else extra_text
+
+    return merged, remaining
 
 
 def extract_tables(parsed_doc: dict, collection_name: str) -> int:
@@ -209,6 +330,13 @@ def extract_tables(parsed_doc: dict, collection_name: str) -> int:
             if not rows:
                 continue
 
+        # Merge any additional header-only lines (spanning group headers,
+        # sub-column headers) that parse_markdown_table() would otherwise
+        # misread as near-empty data rows. See merge_multirow_header().
+        headers, rows = merge_multirow_header(headers, rows)
+        if not rows:
+            continue
+
         normalized_headers = normalize_headers(headers, context, table_text, doc_years)
 
         for row in rows:
@@ -217,6 +345,8 @@ def extract_tables(parsed_doc: dict, collection_name: str) -> int:
             row_label = row[0].strip()
             if not row_label or row_label in headers or re.match(r'^[-|]+$', row_label):
                 continue
+
+            row = merge_scientific_fragments(row)
 
             # Guard against desynced rows: if a row doesn't have the same
             # number of cells as the header, something upstream (markdown
@@ -274,7 +404,7 @@ Question: "{question}"
 Return ONLY the metric names, nothing else."""
     try:
         res = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             max_tokens=50
         )
@@ -367,49 +497,6 @@ def query_table(question: str, collection_name: str) -> list:
     conn.close()
     logger.info(f"SQLite lookup for '{question}': {len(results)} rows found")
     return results[:25]
-
-    def format_rows(rows) -> list:
-        return [
-            {"row_label": r[0], "col_label": r[1], "value": r[2],
-             "numeric_value": r[3], "unit": r[4], "table_name": r[5]}
-            for r in rows
-        ]
-
-    metric_terms = extract_metric_name(question)
-    rows = search_ranked(metric_terms) if metric_terms else []
-    if rows:
-        conn.close()
-        logger.info(f"SQLite lookup for '{question}': {len(rows)} rows found (metric-term match)")
-        return format_rows(rows)
-
-    # Expanded stopwords: the original list let generic financial-report
-    # connector words like "change", "growth", "percentage", "expressed"
-    # through, which matched unrelated rows (e.g. "Change in fair value of
-    # derivative instruments") and crowded out the actually relevant rows
-    # once results were capped at LIMIT 20.
-    stop_words = {
-        "what", "was", "is", "the", "in", "of", "for", "a", "an", "how", "much",
-        "total", "did", "does", "were", "are", "tell", "me", "give", "show",
-        "find", "year", "fiscal", "apple", "company", "based", "between",
-        "change", "changed", "compared", "comparison", "relative", "respective",
-        "respectively", "expressed", "absolute", "dollars", "percentage",
-        "percent", "factors", "contributed", "contribute", "primary", "driver",
-        "significantly", "growth", "increase", "increased", "decrease", "decreased",
-        "2025", "2024", "2023", "2022", "2021",
-    }
-    direct_terms = [w for w in re.findall(r'\b[a-zA-Z]+\b', question.lower())
-                    if w not in stop_words and len(w) > 3]
-
-    rows = search_ranked(direct_terms) if direct_terms else []
-    if rows:
-        conn.close()
-        logger.info(f"SQLite lookup for '{question}': {len(rows)} rows found (keyword match)")
-        return format_rows(rows)
-
-    rows = search_ranked(direct_terms[:2], limit=10) if direct_terms else []
-    conn.close()
-    logger.info(f"SQLite lookup for '{question}': {len(rows)} rows found (narrow fallback)")
-    return format_rows(rows)
 
 
 if __name__ == "__main__":

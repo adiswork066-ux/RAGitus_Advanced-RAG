@@ -2,18 +2,42 @@ import sys, os
 sys.path.insert(0, r"C:\advanced-rag")
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
-import re, shutil, json, chromadb, requests
+import re, shutil, json, queue, threading, chromadb, requests
 from ingestion.table_extractor import extract_tables
 
 from ingestion.parser import parse_pdf_cached
 from ingestion.chunker import chunk_document
 from ingestion.embedder import embed_and_store, get_collection
-from llm.generator import ask
-from config import PDF_DIR, CHROMA_DIR, OLLAMA_URL
+from ingestion.visual_extractor import (
+    delete_collection_visuals,
+    extract_visual_tables_to_sqlite,
+    extract_visuals,
+    resolve_visual_abs_path,
+    visuals_to_chunks,
+)
+from llm.generator import ask, prepare_ask_stream
+from config import ENABLE_VISUAL_RAG, PDF_DIR, CHROMA_DIR, OLLAMA_URL, VISUAL_DIR
 
 app = FastAPI(title="Advanced RAG API")
+
+
+def _warm_reranker_if_cached():
+    """Pre-load FlashRank ONNX model only if already cached locally so startup never blocks or hits network."""
+    import tempfile
+    cache_dir = os.getenv("FLASHRANK_CACHE_DIR", tempfile.gettempdir())
+    if os.path.isdir(cache_dir) and any("ms-marco" in name.lower() for name in os.listdir(cache_dir)):
+        try:
+            from retrieval.retriever import get_reranker
+            get_reranker()
+        except Exception:
+            pass
+
+
+@app.on_event("startup")
+def _startup_warmup():
+    threading.Thread(target=_warm_reranker_if_cached, daemon=True).start()
 
 class QueryRequest(BaseModel):
     question: str
@@ -58,6 +82,8 @@ async def health():
         "dependencies": {
             "chromadb_dir": os.path.isdir(CHROMA_DIR),
             "groq_api_key_set": bool(os.getenv("GROQ_API_KEY")),
+            "openrouter_api_key_set": bool(os.getenv("OPENROUTER_API_KEY")),
+            "visual_rag_enabled": ENABLE_VISUAL_RAG,
             "ollama": ollama_ok,
         },
     }
@@ -91,13 +117,76 @@ async def upload_pdf(file: UploadFile = File(...)):
             return
 
         try:
-            # Step 1 — Parse
+            # Step 1 — Parse text with live page-by-page progress
             yield json.dumps({"stage": "parsing", "pct": 0, "msg": "Parsing PDF..."}) + "\n"
-            parsed = parse_pdf_cached(save_path)
+            parse_q: queue.Queue = queue.Queue()
+            parse_holder: dict = {"parsed": None, "error": None}
+
+            def _on_parse_progress(done: int, total: int, msg: str):
+                pct = int(done / max(1, total) * 100)
+                parse_q.put(("progress", pct, msg))
+
+            def _parse_worker():
+                try:
+                    parse_holder["parsed"] = parse_pdf_cached(save_path, progress_callback=_on_parse_progress)
+                except Exception as p_exc:
+                    parse_holder["error"] = str(p_exc)
+                finally:
+                    parse_q.put(("done", 100, ""))
+
+            p_worker = threading.Thread(target=_parse_worker, daemon=True)
+            p_worker.start()
+            while True:
+                kind, p_pct, p_msg = parse_q.get()
+                if kind == "done":
+                    break
+                yield json.dumps({"stage": "parsing", "pct": p_pct, "msg": p_msg}) + "\n"
+            p_worker.join()
+
+            if parse_holder["error"]:
+                raise RuntimeError(f"Parsing failed: {parse_holder['error']}")
+            parsed = parse_holder["parsed"]
             yield json.dumps({"stage": "parsing", "pct": 100, "msg": "Parsing complete"}) + "\n"
+
+            # Step 2 — Extract & analyze charts, diagrams, figures, images
+            visuals = []
+            if ENABLE_VISUAL_RAG:
+                yield json.dumps({"stage": "visuals", "pct": 0, "msg": "Detecting charts, diagrams & figures..."}) + "\n"
+                ev_queue: queue.Queue = queue.Queue()
+                result_holder: dict = {"visuals": [], "error": None}
+
+                def _on_vis_progress(done: int, total: int, msg: str):
+                    pct = int(done / max(1, total) * 100)
+                    ev_queue.put(("progress", pct, msg))
+
+                def _vis_worker():
+                    try:
+                        result_holder["visuals"] = extract_visuals(
+                            save_path, collection_name, progress_callback=_on_vis_progress
+                        )
+                    except Exception as vis_exc:
+                        result_holder["error"] = str(vis_exc)
+                    finally:
+                        ev_queue.put(("done", 100, ""))
+
+                worker = threading.Thread(target=_vis_worker, daemon=True)
+                worker.start()
+                while True:
+                    kind, v_pct, v_msg = ev_queue.get()
+                    if kind == "done":
+                        break
+                    yield json.dumps({"stage": "visuals", "pct": v_pct, "msg": v_msg}) + "\n"
+                worker.join()
+
+                if result_holder["error"]:
+                    raise RuntimeError(f"Visual extraction failed: {result_holder['error']}")
+                visuals = result_holder["visuals"]
+                yield json.dumps({"stage": "visuals", "pct": 100, "msg": f"{len(visuals)} visual(s) indexed"}) + "\n"
 
             yield json.dumps({"stage": "chunking", "pct": 0, "msg": "Chunking document..."}) + "\n"
             chunks = chunk_document(parsed)
+            if visuals:
+                chunks.extend(visuals_to_chunks(visuals, safe_filename, save_path))
             yield json.dumps({"stage": "chunking", "pct": 100, "msg": f"{len(chunks)} chunks created"}) + "\n"
 
             collection = get_collection(collection_name)
@@ -121,26 +210,51 @@ async def upload_pdf(file: UploadFile = File(...)):
 
             yield json.dumps({"stage": "tables", "pct": 0, "msg": "Extracting tables..."}) + "\n"
             table_rows = extract_tables(parsed, collection_name)
+            if visuals:
+                table_rows += extract_visual_tables_to_sqlite(visuals, collection_name)
             yield json.dumps({"stage": "tables", "pct": 100, "msg": f"{table_rows} table rows indexed"}) + "\n"
 
             yield json.dumps({"stage": "indexing", "pct": 50, "msg": "Building search index..."}) + "\n"
             from retrieval.retriever import build_and_save_bm25
             build_and_save_bm25(collection)
-            yield json.dumps({"stage": "done", "pct": 100, "msg": "Ready!", "collection": collection_name, "chunks": len(chunks)}) + "\n"
+            yield json.dumps({"stage": "done", "pct": 100, "msg": "Ready!", "collection": collection_name, "chunks": len(chunks), "visuals": len(visuals)}) + "\n"
         except Exception as e:
             yield json.dumps({"stage": "error", "pct": 0, "msg": str(e)}) + "\n"
 
-    return StreamingResponse(progress_stream(), media_type="text/plain")
+    return StreamingResponse(progress_stream(), media_type="text/plain; charset=utf-8")
 
 
 @app.post("/ask")
 async def ask_question(req: QueryRequest):
-    def stream_response():
-        from llm.generator import ask_streaming
-        for token in ask_streaming(req.question, collection_name=req.collection):
-            yield token
+    stream_gen, visual_sources = prepare_ask_stream(req.question, collection_name=req.collection)
+    return StreamingResponse(
+        stream_gen,
+        media_type="text/plain; charset=utf-8",
+        headers={"X-RAGitus-Visuals": json.dumps(visual_sources, ensure_ascii=True)},
+    )
 
-    return StreamingResponse(stream_response(), media_type="text/plain")
+
+@app.get("/visual/{collection_name}/{image_filename}")
+async def get_visual_image(collection_name: str, image_filename: str):
+    safe_col = os.path.basename(collection_name)
+    safe_img = os.path.basename(image_filename)
+    abs_path = resolve_visual_abs_path(f"{safe_col}/{safe_img}")
+    if not abs_path or not os.path.isfile(abs_path):
+        raise HTTPException(404, "Visual image not found.")
+    return FileResponse(abs_path, media_type="image/png")
+
+
+@app.get("/visuals/{collection_name}")
+async def list_collection_visuals(collection_name: str):
+    safe_col = os.path.basename(collection_name)
+    vis_dir = resolve_visual_abs_path(safe_col)
+    if not vis_dir or not os.path.isdir(vis_dir):
+        return {"collection": safe_col, "visuals": []}
+    files = sorted(f for f in os.listdir(vis_dir) if f.lower().endswith(".png"))
+    return {
+        "collection": safe_col,
+        "visuals": [{"collection": safe_col, "filename": f} for f in files],
+    }
 
 
 @app.get("/documents")
@@ -177,10 +291,12 @@ async def delete_document(collection_name: str):
     if os.path.exists(bm25_path):
         os.remove(bm25_path)
 
-    # 4 — Delete PDF and cache files
+    # 4 — Delete PDF, cache files, and extracted visual crops
+    matched_pdf_path = None
     for f in os.listdir(PDF_DIR):
         if f.lower().endswith(".pdf") and sanitize_collection_name(f) == collection_name:
             pdf_path = os.path.join(PDF_DIR, f)
+            matched_pdf_path = pdf_path
             cache_path = pdf_path + ".cache.json"
             if os.path.exists(pdf_path):
                 os.remove(pdf_path)
@@ -188,7 +304,9 @@ async def delete_document(collection_name: str):
                 os.remove(cache_path)
             break
 
-    return {"deleted": collection_name, "cleaned": ["chromadb", "sqlite", "bm25", "pdf", "cache"]}
+    delete_collection_visuals(collection_name, pdf_path=matched_pdf_path)
+
+    return {"deleted": collection_name, "cleaned": ["chromadb", "sqlite", "bm25", "pdf", "cache", "visuals"]}
 
 
 @app.post("/reset_memory")

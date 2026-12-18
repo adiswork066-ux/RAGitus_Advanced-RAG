@@ -38,7 +38,7 @@ logger.add(os.path.join(LOG_DIR, "eval.log"), rotation="10 MB")
 # OPENROUTER_MODELS below for the fallback chain.
 JUDGE_PROVIDER = os.getenv("EVAL_JUDGE_PROVIDER", "openrouter")
 
-GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_MODEL = "openai/gpt-oss-120b"
 
 NVIDIA_MODEL = "deepseek-ai/deepseek-v4-pro"
 NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY")

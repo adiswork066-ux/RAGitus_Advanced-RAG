@@ -50,9 +50,27 @@ HYBRID_PATTERNS = [
     r'\b(which|what).*(segment|region|category|product).*\b(grew|declined|increased|decreased|highest|lowest)\b',
 ]
 
+# Visual intent patterns — route to hybrid + visual retrieval/re-inspection
+VISUAL_PATTERNS = [
+    r'\b(fig(?:ure)?|chart|diagram|exhibit|graph|plot)\s*[-.:#]?\s*\d*\b',
+    r'\b(flowchart|architecture|workflow|pipeline|schematic|blueprint|screenshot|image|photo|illustration)\b',
+    r'\b(bar chart|line chart|pie chart|scatter plot|trend line|x-axis|y-axis|legend|arrow|node|box)\b',
+    r'\b(shown in|depicted in|illustrated in|visually|visual)\b',
+]
+
+
+def is_visual_query(question: str) -> bool:
+    """Detect whether the user is asking about a chart, diagram, figure, or image."""
+    q = question.lower()
+    return any(re.search(pattern, q) for pattern in VISUAL_PATTERNS)
+
 
 def classify_query(question: str) -> str:
     q = question.lower()
+
+    # Visual queries always need hybrid retrieval (text + visual chunks + SQLite chart tables)
+    if is_visual_query(q):
+        return "hybrid"
 
     # Rule-based first — fast and reliable
     for pattern in HYBRID_PATTERNS:
@@ -70,7 +88,7 @@ def classify_query(question: str) -> str:
     # Only fall back to LLM if no rule matched
     try:
         res = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": f"""Classify into structured, unstructured, or hybrid.
 structured = specific numbers/figures/amounts
 unstructured = text, names, descriptions, lists

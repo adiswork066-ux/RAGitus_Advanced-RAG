@@ -8,3 +8,5 @@ data:
   API_URL: "http://ragitus-api:8000"
   FLASHRANK_CACHE_DIR: "/app/.cache/flashrank"
   BM25_CACHE_DIR: "/app/vectorstore/bm25"
+  ENABLE_VISUAL_RAG: "true"
+  VLM_MODEL: "nvidia/nemotron-3.5-super-vl:free"

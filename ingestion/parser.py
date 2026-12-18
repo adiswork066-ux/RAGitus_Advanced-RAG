@@ -39,29 +39,60 @@ def is_scanned_pdf(pdf_path: str, text_threshold: int = 50) -> bool:
     return is_scanned
 
 
-def parse_with_pymupdf4llm(pdf_path: str) -> str:
+def parse_with_pymupdf4llm(pdf_path: str, progress_callback=None) -> str:
     import pymupdf4llm
     logger.info(f"Parsing with PyMuPDF4LLM: {pdf_path}")
-    md = pymupdf4llm.to_markdown(pdf_path)
+    doc = fitz.open(pdf_path)
+    total_pages = len(doc)
+    doc.close()
+
+    # Batch pages and cap vector-graphics table detection so complex charts don't stall parsing
+    # (charts & diagrams are separately extracted and analyzed by visual_extractor).
+    batch_size = 4
+    parts = []
+    for start in range(0, max(1, total_pages), batch_size):
+        batch = list(range(start, min(total_pages, start + batch_size)))
+        if progress_callback:
+            progress_callback(start, max(1, total_pages), f"Parsing pages {batch[0] + 1}-{batch[-1] + 1}/{total_pages}...")
+        try:
+            chunk_md = pymupdf4llm.to_markdown(
+                pdf_path,
+                pages=batch,
+                graphics_limit=4000,
+                use_ocr=False,
+            )
+        except Exception as exc:
+            logger.warning(f"PyMuPDF4LLM batch fallback on pages {batch}: {exc}")
+            chunk_md = pymupdf4llm.to_markdown(pdf_path, pages=batch)
+        parts.append(chunk_md)
+        if progress_callback:
+            progress_callback(batch[-1] + 1, max(1, total_pages), f"Parsed {batch[-1] + 1}/{total_pages} pages")
+
+    md = "\n\n".join(parts)
     logger.info(f"Extracted {len(md)} characters")
     return md
 
 
-def parse_with_ocr(pdf_path: str) -> str:
+def parse_with_ocr(pdf_path: str, progress_callback=None) -> str:
     logger.info(f"Parsing with OCR: {pdf_path}")
     doc = fitz.open(pdf_path)
+    total_pages = len(doc)
     full_text = []
     for page_num, page in enumerate(doc):
+        if progress_callback:
+            progress_callback(page_num, max(1, total_pages), f"OCR page {page_num + 1}/{total_pages}...")
         mat = fitz.Matrix(2.0, 2.0)
         pix = page.get_pixmap(matrix=mat)
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
         full_text.append(f"## Page {page_num+1}\n\n{pytesseract.image_to_string(img)}")
         logger.info(f"OCR done page {page_num+1}")
+        if progress_callback:
+            progress_callback(page_num + 1, max(1, total_pages), f"OCR done page {page_num + 1}/{total_pages}")
     doc.close()
     return "\n\n".join(full_text)
 
 
-def parse_pdf(pdf_path: str) -> dict:
+def parse_pdf(pdf_path: str, progress_callback=None) -> dict:
     if not validate_pdf(pdf_path):
         raise ValueError(f"Invalid or corrupted PDF: {pdf_path}")
 
@@ -69,9 +100,9 @@ def parse_pdf(pdf_path: str) -> dict:
     logger.info(f"Starting parse: {filename}")
 
     if is_scanned_pdf(pdf_path):
-        content, method = parse_with_ocr(pdf_path), "ocr"
+        content, method = parse_with_ocr(pdf_path, progress_callback=progress_callback), "ocr"
     else:
-        content, method = parse_with_pymupdf4llm(pdf_path), "pymupdf4llm"
+        content, method = parse_with_pymupdf4llm(pdf_path, progress_callback=progress_callback), "pymupdf4llm"
 
     return {
         "filename": filename,
@@ -82,13 +113,15 @@ def parse_pdf(pdf_path: str) -> dict:
     }
 
 
-def parse_pdf_cached(pdf_path: str) -> dict:
+def parse_pdf_cached(pdf_path: str, progress_callback=None) -> dict:
     cache_path = pdf_path + ".cache.json"
     if os.path.exists(cache_path):
         logger.info(f"Cache hit: {cache_path}")
+        if progress_callback:
+            progress_callback(1, 1, "Loaded parsed text from cache")
         with open(cache_path, "r", encoding="utf-8") as f:
             return json.load(f)
-    result = parse_pdf(pdf_path)
+    result = parse_pdf(pdf_path, progress_callback=progress_callback)
     with open(cache_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False)
     logger.info(f"Cached to: {cache_path}")

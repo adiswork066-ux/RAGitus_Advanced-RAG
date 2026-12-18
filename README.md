@@ -200,7 +200,7 @@ SPARSE_TOP_K = 30          # BM25 search candidates
 RERANK_TOP_K = 8           # chunks passed to LLM after reranking
 MEMORY_WINDOW = 6          # conversation turns to keep
 EMBED_MODEL = "mxbai-embed-large"
-LLM_MODEL = "llama-3.3-70b-versatile"
+LLM_MODEL = "openai/gpt-oss-120b"
 ```
 
 ---

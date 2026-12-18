@@ -15,7 +15,7 @@ test:
   before_script:
     - python -m pip install --no-cache-dir -r requirements.docker.txt
   script:
-    - python -m py_compile config.py api/main.py ingestion/embedder.py ingestion/parser.py ingestion/chunker.py ingestion/table_extractor.py llm/classifier.py llm/generator.py retrieval/retriever.py retrieval/crag.py ui/app.py
+    - python -m py_compile config.py api/main.py ingestion/embedder.py ingestion/parser.py ingestion/chunker.py ingestion/table_extractor.py ingestion/visual_extractor.py llm/classifier.py llm/generator.py llm/vlm_client.py retrieval/retriever.py ui/app.py
     - python -m unittest discover -s tests -v
 
 build:

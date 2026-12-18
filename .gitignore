@@ -11,12 +11,14 @@ __pycache__/
 dist/
 build/
 
-# Data — PDFs and parse cache (too large for GitHub)
+# Data — PDFs, parse caches, and extracted visuals (too large for GitHub)
 data/pdfs/*.pdf
 data/pdfs/*.cache.json
+data/visuals/
 
 # Vector store (rebuilt on first run)
 vectorstore/chroma_db/
+vectorstore/bm25/
 vectorstore/tables.db
 
 # BM25 caches

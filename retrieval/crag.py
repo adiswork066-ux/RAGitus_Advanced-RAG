@@ -34,7 +34,7 @@ Return ONLY the number."""
 
         try:
             res = client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model="openai/gpt-oss-120b",
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=5
             )
@@ -110,7 +110,7 @@ Return ONLY the rewritten query."""
 
     try:
         res = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             messages=[{"role": "user", "content": prompt}],
             max_tokens=60
         )
