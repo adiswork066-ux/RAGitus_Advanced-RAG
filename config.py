@@ -22,7 +22,8 @@ RERANK_TOP_K = 8
 # Memory
 MEMORY_WINDOW = 6         
 
-# Models (Ollama)
+# Models (Ollama locally; set EMBED_PROVIDER=local_onnx on cloud VMs without GPU)
+EMBED_PROVIDER = os.getenv("EMBED_PROVIDER", "ollama").strip().lower()
 EMBED_MODEL = "mxbai-embed-large"
 LLM_MODEL = "llama3.2:3b"
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/embeddings")

@@ -44,8 +44,8 @@ COPY --chown=appuser:appgroup retrieval ./retrieval
 COPY --chown=appuser:appgroup llm ./llm
 COPY --chown=appuser:appgroup ui ./ui
 
-RUN mkdir -p /app/data/pdfs /app/data/visuals /app/vectorstore/chroma_db /app/logs /app/.cache/flashrank \
-    && chown -R appuser:appgroup /app/data /app/vectorstore /app/logs /app/.cache
+RUN mkdir -p /app/data/pdfs /app/data/visuals /app/vectorstore/chroma_db /app/logs /app/.cache/flashrank /home/appuser/.cache/chroma \
+    && chown -R appuser:appgroup /app/data /app/vectorstore /app/logs /app/.cache /home/appuser/.cache
 
 USER appuser
 

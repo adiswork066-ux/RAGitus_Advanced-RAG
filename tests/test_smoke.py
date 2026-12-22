@@ -35,6 +35,9 @@ class SmokeTests(unittest.TestCase):
             "101410233_unit-1",
         )
         self.assertEqual(sanitize_collection_name("a.pdf"), "a00")
+        self.assertEqual(sanitize_collection_name("report_q4.docx"), "report_q4")
+        self.assertEqual(sanitize_collection_name("metrics.xlsx"), "metrics")
+        self.assertEqual(sanitize_collection_name("chart_fig1.png"), "chart_fig1")
         self.assertEqual(sanitize_collection_name("---.pdf"), "doc")
         self.assertLessEqual(len(sanitize_collection_name("x" * 600 + ".pdf")), 512)
 
@@ -50,11 +53,11 @@ class SmokeTests(unittest.TestCase):
         self.assertIn("visual_rag_enabled", body["dependencies"])
         self.assertIn("ollama", body["dependencies"])
 
-    def test_upload_rejects_non_pdf(self):
+    def test_upload_rejects_unsupported_file(self):
         client = TestClient(app)
         resp = client.post(
             "/upload",
-            files={"file": ("notes.txt", b"hello", "text/plain")},
+            files={"file": ("malware.exe", b"MZ...", "application/octet-stream")},
         )
         self.assertEqual(resp.status_code, 400)
 
@@ -216,6 +219,123 @@ class SmokeTests(unittest.TestCase):
             conn.execute("DELETE FROM financial_data WHERE collection_name = ?", (col,))
             conn.commit()
             conn.close()
+
+    def test_per_session_memory_and_admin_delete_guard(self):
+        from llm.generator import clear_history, get_history
+
+        s1 = get_history("user_alpha")
+        s2 = get_history("user_beta")
+        s1.append({"role": "user", "content": "Hello from alpha"})
+        s2.append({"role": "user", "content": "Hello from beta"})
+        self.assertEqual(len(get_history("user_alpha")), 1)
+        self.assertEqual(get_history("user_beta")[0]["content"], "Hello from beta")
+
+        client = TestClient(app)
+        resp = client.post("/reset_memory", json={"session_id": "user_alpha"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(get_history("user_alpha")), 0)
+        self.assertEqual(len(get_history("user_beta")), 1)
+        clear_history("user_beta")
+
+        with patch.dict(os.environ, {"ADMIN_TOKEN": "super-secret-token"}):
+            r_unauth = client.delete("/document/nonexistent_demo")
+            self.assertEqual(r_unauth.status_code, 403)
+            r_wrong = client.delete(
+                "/document/nonexistent_demo", headers={"X-Admin-Token": "wrong"}
+            )
+            self.assertEqual(r_wrong.status_code, 403)
+            r_auth = client.delete(
+                "/document/nonexistent_demo",
+                headers={"X-Admin-Token": "super-secret-token"},
+            )
+            self.assertEqual(r_auth.status_code, 404)
+
+    def test_multiformat_parsing_docx_xlsx_csv_txt_and_image(self):
+        import docx as py_docx
+        import openpyxl
+        from PIL import Image, ImageDraw
+        from ingestion.parser import parse_document
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # 1. TXT
+            txt_p = os.path.join(tmpdir, "notes.txt")
+            with open(txt_p, "w", encoding="utf-8") as f:
+                f.write("RAGitus supports multi-format uploads.")
+            res_txt = parse_document(txt_p)
+            self.assertIn("[Page 1]", res_txt["content"])
+            self.assertIn("multi-format uploads", res_txt["content"])
+
+            # 2. CSV -> Markdown pipe table -> SQLite
+            csv_p = os.path.join(tmpdir, "revenue.csv")
+            with open(csv_p, "w", encoding="utf-8") as f:
+                f.write("Segment,2024,2025\nCloud,1200,1850\n")
+            res_csv = parse_document(csv_p)
+            self.assertIn("| Segment | 2024 | 2025 |", res_csv["content"])
+            col_csv = "test_csv_multiformat"
+            try:
+                n_rows = extract_tables(res_csv, col_csv, clear_existing=True)
+                self.assertGreater(n_rows, 0)
+            finally:
+                conn = get_db()
+                conn.execute("DELETE FROM financial_data WHERE collection_name = ?", (col_csv,))
+                conn.commit()
+                conn.close()
+
+            # 3. XLSX
+            xlsx_p = os.path.join(tmpdir, "metrics.xlsx")
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "Summary"
+            ws.append(["Method", "Accuracy"])
+            ws.append(["REPRISE", 29])
+            wb.save(xlsx_p)
+            res_xlsx = parse_document(xlsx_p)
+            self.assertIn("## Sheet: Summary", res_xlsx["content"])
+            self.assertIn("| REPRISE | 29 |", res_xlsx["content"])
+
+            # 4. DOCX
+            docx_p = os.path.join(tmpdir, "spec.docx")
+            d = py_docx.Document()
+            d.add_heading("Architecture Overview", level=1)
+            d.add_paragraph("Uses hybrid retrieval with SQLite.")
+            tbl = d.add_table(rows=2, cols=2)
+            tbl.cell(0, 0).text = "Component"
+            tbl.cell(0, 1).text = "Role"
+            tbl.cell(1, 0).text = "SQLite"
+            tbl.cell(1, 1).text = "Tables"
+            d.save(docx_p)
+            res_docx = parse_document(docx_p)
+            self.assertIn("# Architecture Overview", res_docx["content"])
+            self.assertIn("| SQLite | Tables |", res_docx["content"])
+
+            # 5. PNG image visual extraction
+            png_p = os.path.join(tmpdir, "chart.png")
+            im = Image.new("RGB", (320, 200), (255, 255, 255))
+            dr = ImageDraw.Draw(im)
+            dr.rectangle([40, 80, 100, 170], fill=(30, 90, 220))
+            dr.rectangle([140, 40, 200, 170], fill=(16, 185, 129))
+            im.save(png_p)
+            col_img = "test_img_multiformat"
+            try:
+                with patch("ingestion.visual_extractor.call_vlm", side_effect=RuntimeError("mock offline")):
+                    vis = extract_visuals(png_p, col_img)
+                self.assertEqual(len(vis), 1)
+                self.assertEqual(vis[0]["page_num"], 1)
+            finally:
+                delete_collection_visuals(col_img, pdf_path=png_p)
+
+    def test_embed_provider_switch(self):
+        from ingestion.embedder import _get_embedding_function
+
+        with patch.dict(os.environ, {"EMBED_PROVIDER": "local_onnx"}):
+            with patch("ingestion.embedder.embedding_functions.DefaultEmbeddingFunction", return_value="onnx_ef") as m_def:
+                self.assertEqual(_get_embedding_function(), "onnx_ef")
+                m_def.assert_called_once()
+
+        with patch.dict(os.environ, {"EMBED_PROVIDER": "ollama"}):
+            with patch("ingestion.embedder.embedding_functions.OllamaEmbeddingFunction", return_value="ollama_ef") as m_oll:
+                self.assertEqual(_get_embedding_function(), "ollama_ef")
+                m_oll.assert_called_once()
 
 
 if __name__ == "__main__":

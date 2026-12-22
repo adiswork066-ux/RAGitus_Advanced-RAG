@@ -1,7 +1,9 @@
 import hashlib
+import io
 import json
 import os
 import re
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Optional
 
@@ -398,76 +400,139 @@ def extract_visuals(
     out_dir = os.path.join(VISUAL_DIR, collection_name)
     os.makedirs(out_dir, exist_ok=True)
 
-    doc = fitz.open(pdf_path)
-    try:
-        repeated_xrefs = _find_repeated_xrefs(doc)
-        all_candidates = []
-        for page_idx, page in enumerate(doc):
-            for cand in _collect_page_candidates(page, repeated_xrefs):
-                cand["page_num"] = page_idx + 1
-                all_candidates.append(cand)
-
-        if not all_candidates:
-            logger.info(f"No charts/figures/images detected in {pdf_path}")
-            with open(cache_path, "w", encoding="utf-8") as f:
-                json.dump([], f)
-            return []
-
-        # Cap and prioritize largest / captioned visual candidates for fast bounded ingestion.
-        all_candidates.sort(key=lambda c: c["priority"], reverse=True)
-        selected = sorted(
-            all_candidates[:MAX_VISUALS_PER_DOC],
-            key=lambda c: (c["page_num"], c["rect"].y0, c["rect"].x0),
-        )
-
-        crops = []
-        seen_hashes = set()
-        page_counters: dict[int, int] = {}
-
-        for cand in selected:
-            page = doc[cand["page_num"] - 1]
-            pix = page.get_pixmap(clip=cand["rect"], dpi=VISUAL_DPI, alpha=False)
-            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-
-            # Drop blank/solid boxes cleanly.
-            if max(ImageStat.Stat(img).stddev) < 7.5:
-                continue
-
-            # Downscale ultra-large crops while keeping sharp axes/labels for fast VLM calls.
-            if max(img.size) > 1400:
-                scale = 1400 / float(max(img.size))
-                img = img.resize(
-                    (max(1, int(img.width * scale)), max(1, int(img.height * scale))),
-                    Image.Resampling.LANCZOS,
-                )
-
-            img_hash = hashlib.sha256(img.tobytes()).hexdigest()[:16]
-            if img_hash in seen_hashes:
-                continue
-            seen_hashes.add(img_hash)
-
-            pno = cand["page_num"]
-            page_counters[pno] = page_counters.get(pno, 0) + 1
-            fig_idx = page_counters[pno]
-            filename = f"page_{pno}_fig_{fig_idx}.png"
-            rel_path = f"{collection_name}/{filename}"
-            abs_path = os.path.join(out_dir, filename)
-            img.save(abs_path, format="PNG", optimize=True)
-
-            crops.append(
-                {
-                    "page_num": pno,
-                    "fig_idx": fig_idx,
-                    "filename": filename,
-                    "rel_image_path": rel_path,
-                    "abs_image_path": abs_path,
-                    "caption": cand["caption"],
-                    "context_text": cand["context_text"],
-                    "ocr_text": _ocr_image(img),
-                }
+    def _save_crop_item(
+        img: Image.Image,
+        pno: int,
+        fig_idx: int,
+        caption: str,
+        context_text: str,
+        seen_hashes: set,
+        min_stddev: float = 7.5,
+    ) -> Optional[dict]:
+        if img.mode not in ("RGB", "RGBA"):
+            img = img.convert("RGB")
+        elif img.mode == "RGBA":
+            bg = Image.new("RGB", img.size, (255, 255, 255))
+            bg.paste(img, mask=img.split()[3])
+            img = bg
+        if max(ImageStat.Stat(img).stddev) < min_stddev:
+            return None
+        if max(img.size) > 1400:
+            scale = 1400 / float(max(img.size))
+            img = img.resize(
+                (max(1, int(img.width * scale)), max(1, int(img.height * scale))),
+                Image.Resampling.LANCZOS,
             )
-    finally:
-        doc.close()
+        img_hash = hashlib.sha256(img.tobytes()).hexdigest()[:16]
+        if img_hash in seen_hashes:
+            return None
+        seen_hashes.add(img_hash)
+        filename = f"page_{pno}_fig_{fig_idx}.png"
+        rel_path = f"{collection_name}/{filename}"
+        abs_path = os.path.join(out_dir, filename)
+        img.save(abs_path, format="PNG", optimize=True)
+        return {
+            "page_num": pno,
+            "fig_idx": fig_idx,
+            "filename": filename,
+            "rel_image_path": rel_path,
+            "abs_image_path": abs_path,
+            "caption": caption,
+            "context_text": context_text,
+            "ocr_text": _ocr_image(img),
+        }
+
+    ext = os.path.splitext(pdf_path)[1].lower()
+    crops = []
+    seen_hashes = set()
+
+    if ext in (".png", ".jpg", ".jpeg", ".webp"):
+        with Image.open(pdf_path) as raw_img:
+            item = _save_crop_item(
+                raw_img.copy(),
+                1,
+                1,
+                caption=os.path.basename(pdf_path),
+                context_text="",
+                seen_hashes=seen_hashes,
+                min_stddev=2.0,
+            )
+            if item:
+                crops.append(item)
+    elif ext == ".docx":
+        try:
+            with zipfile.ZipFile(pdf_path, "r") as zf:
+                media_names = sorted(
+                    n for n in zf.namelist()
+                    if n.startswith("word/media/")
+                    and os.path.splitext(n)[1].lower() in (".png", ".jpg", ".jpeg", ".webp")
+                )
+                for idx, mname in enumerate(media_names[:MAX_VISUALS_PER_DOC], start=1):
+                    try:
+                        with Image.open(io.BytesIO(zf.read(mname))) as raw_img:
+                            if min(raw_img.size) < 120:
+                                continue
+                            item = _save_crop_item(
+                                raw_img.copy(),
+                                1,
+                                idx,
+                                caption=os.path.basename(mname),
+                                context_text="",
+                                seen_hashes=seen_hashes,
+                            )
+                            if item:
+                                crops.append(item)
+                    except Exception:
+                        continue
+        except zipfile.BadZipFile:
+            logger.warning(f"Invalid docx zip container for visual extraction: {pdf_path}")
+    elif ext != ".pdf":
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump([], f)
+        return []
+    else:
+        doc = fitz.open(pdf_path)
+        try:
+            repeated_xrefs = _find_repeated_xrefs(doc)
+            all_candidates = []
+            for page_idx, page in enumerate(doc):
+                for cand in _collect_page_candidates(page, repeated_xrefs):
+                    cand["page_num"] = page_idx + 1
+                    all_candidates.append(cand)
+
+            if not all_candidates:
+                logger.info(f"No charts/figures/images detected in {pdf_path}")
+                with open(cache_path, "w", encoding="utf-8") as f:
+                    json.dump([], f)
+                return []
+
+            # Cap and prioritize largest / captioned visual candidates for fast bounded ingestion.
+            all_candidates.sort(key=lambda c: c["priority"], reverse=True)
+            selected = sorted(
+                all_candidates[:MAX_VISUALS_PER_DOC],
+                key=lambda c: (c["page_num"], c["rect"].y0, c["rect"].x0),
+            )
+
+            page_counters: dict[int, int] = {}
+            for cand in selected:
+                page = doc[cand["page_num"] - 1]
+                pix = page.get_pixmap(clip=cand["rect"], dpi=VISUAL_DPI, alpha=False)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                pno = cand["page_num"]
+                next_idx = page_counters.get(pno, 0) + 1
+                item = _save_crop_item(
+                    img,
+                    pno,
+                    next_idx,
+                    caption=cand["caption"],
+                    context_text=cand["context_text"],
+                    seen_hashes=seen_hashes,
+                )
+                if item:
+                    page_counters[pno] = next_idx
+                    crops.append(item)
+        finally:
+            doc.close()
 
     if not crops:
         with open(cache_path, "w", encoding="utf-8") as f:

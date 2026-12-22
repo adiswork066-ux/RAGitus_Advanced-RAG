@@ -1,13 +1,14 @@
 import sys, os
 sys.path.insert(0, r"C:\advanced-rag")
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
-import re, shutil, json, queue, threading, chromadb, requests
+from typing import Optional
+import hmac, re, shutil, json, queue, threading, chromadb, requests
 from ingestion.table_extractor import extract_tables
 
-from ingestion.parser import parse_pdf_cached
+from ingestion.parser import SUPPORTED_EXTENSIONS, parse_document_cached
 from ingestion.chunker import chunk_document
 from ingestion.embedder import embed_and_store, get_collection
 from ingestion.visual_extractor import (
@@ -42,6 +43,11 @@ def _startup_warmup():
 class QueryRequest(BaseModel):
     question: str
     collection: str = "documents"
+    session_id: str = "default"
+
+
+class ResetRequest(BaseModel):
+    session_id: str = "default"
 
 class QueryResponse(BaseModel):
     answer: str
@@ -49,10 +55,13 @@ class QueryResponse(BaseModel):
 
 
 def sanitize_collection_name(filename: str) -> str:
-    """Convert a PDF filename into a valid ChromaDB collection name."""
+    """Convert any supported document filename into a valid ChromaDB collection name."""
     name = os.path.basename(filename)
-    if name.lower().endswith(".pdf"):
-        name = name[:-4]
+    lower = name.lower()
+    for ext in SUPPORTED_EXTENSIONS:
+        if lower.endswith(ext):
+            name = name[:-len(ext)]
+            break
     name = name.lower()
     name = re.sub(r"[^a-z0-9._-]+", "_", name)
     name = re.sub(r"_+", "_", name)
@@ -90,9 +99,11 @@ async def health():
 
 
 @app.post("/upload")
-async def upload_pdf(file: UploadFile = File(...)):
-    if not (file.filename and file.filename.lower().endswith(".pdf")):
-        raise HTTPException(400, "Only PDF files allowed.")
+async def upload_document(file: UploadFile = File(...)):
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if not file.filename or ext not in SUPPORTED_EXTENSIONS:
+        allowed = ", ".join(SUPPORTED_EXTENSIONS)
+        raise HTTPException(400, f"Unsupported file format. Allowed: {allowed}")
 
     contents = await file.read()
     if len(contents) > 50 * 1024 * 1024:
@@ -117,8 +128,9 @@ async def upload_pdf(file: UploadFile = File(...)):
             return
 
         try:
-            # Step 1 — Parse text with live page-by-page progress
-            yield json.dumps({"stage": "parsing", "pct": 0, "msg": "Parsing PDF..."}) + "\n"
+            # Step 1 — Parse text with live progress
+            ext_label = ext.lstrip(".").upper() or "DOCUMENT"
+            yield json.dumps({"stage": "parsing", "pct": 0, "msg": f"Parsing {ext_label}..."}) + "\n"
             parse_q: queue.Queue = queue.Queue()
             parse_holder: dict = {"parsed": None, "error": None}
 
@@ -128,7 +140,7 @@ async def upload_pdf(file: UploadFile = File(...)):
 
             def _parse_worker():
                 try:
-                    parse_holder["parsed"] = parse_pdf_cached(save_path, progress_callback=_on_parse_progress)
+                    parse_holder["parsed"] = parse_document_cached(save_path, progress_callback=_on_parse_progress)
                 except Exception as p_exc:
                     parse_holder["error"] = str(p_exc)
                 finally:
@@ -226,7 +238,9 @@ async def upload_pdf(file: UploadFile = File(...)):
 
 @app.post("/ask")
 async def ask_question(req: QueryRequest):
-    stream_gen, visual_sources = prepare_ask_stream(req.question, collection_name=req.collection)
+    stream_gen, visual_sources = prepare_ask_stream(
+        req.question, collection_name=req.collection, session_id=req.session_id
+    )
     return StreamingResponse(
         stream_gen,
         media_type="text/plain; charset=utf-8",
@@ -264,7 +278,14 @@ async def list_documents():
 
 
 @app.delete("/document/{collection_name}")
-async def delete_document(collection_name: str):
+async def delete_document(
+    collection_name: str,
+    x_admin_token: Optional[str] = Header(default=None),
+):
+    expected_token = os.getenv("ADMIN_TOKEN", "").strip()
+    if expected_token and not hmac.compare_digest(x_admin_token or "", expected_token):
+        raise HTTPException(403, "Admin token required to delete documents.")
+
     import sqlite3
     from ingestion.table_extractor import DB_PATH
 
@@ -291,10 +312,10 @@ async def delete_document(collection_name: str):
     if os.path.exists(bm25_path):
         os.remove(bm25_path)
 
-    # 4 — Delete PDF, cache files, and extracted visual crops
+    # 4 — Delete uploaded file, cache files, and extracted visual crops
     matched_pdf_path = None
     for f in os.listdir(PDF_DIR):
-        if f.lower().endswith(".pdf") and sanitize_collection_name(f) == collection_name:
+        if os.path.splitext(f)[1].lower() in SUPPORTED_EXTENSIONS and sanitize_collection_name(f) == collection_name:
             pdf_path = os.path.join(PDF_DIR, f)
             matched_pdf_path = pdf_path
             cache_path = pdf_path + ".cache.json"
@@ -310,7 +331,8 @@ async def delete_document(collection_name: str):
 
 
 @app.post("/reset_memory")
-async def reset_memory():
-    from llm.generator import history
-    history.clear()
-    return {"status": "memory cleared"}
+async def reset_memory(req: Optional[ResetRequest] = None):
+    from llm.generator import clear_history
+    sid = req.session_id if req else "default"
+    clear_history(sid)
+    return {"status": "memory cleared", "session_id": sid}

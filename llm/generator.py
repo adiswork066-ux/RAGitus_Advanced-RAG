@@ -3,7 +3,7 @@ import json
 sys.path.insert(0, r"C:\advanced-rag")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from llm.classifier import classify_query, is_visual_query
 from llm.vlm_client import is_vlm_in_cooldown, stream_vlm
@@ -18,7 +18,27 @@ load_dotenv()
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 MODEL = "openai/gpt-oss-120b"
 GROQ_FALLBACK_MODELS = [MODEL, "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
-history = []
+_MAX_SESSIONS = 100
+_SESSIONS: OrderedDict[str, list[dict]] = OrderedDict()
+
+
+def get_history(session_id: str = "default") -> list[dict]:
+    """Return bounded per-session chat history without mixing concurrent users."""
+    sid = (session_id or "default").strip() or "default"
+    if sid in _SESSIONS:
+        _SESSIONS.move_to_end(sid)
+    else:
+        _SESSIONS[sid] = []
+        if len(_SESSIONS) > _MAX_SESSIONS:
+            _SESSIONS.popitem(last=False)
+    return _SESSIONS[sid]
+
+
+def clear_history(session_id: str = "default") -> None:
+    """Clear conversation memory for a single session."""
+    sid = (session_id or "default").strip() or "default"
+    if sid in _SESSIONS:
+        _SESSIONS[sid].clear()
 
 
 def groq_chat(messages, max_tokens=2048, stream=False):
@@ -67,30 +87,33 @@ def _needs_history_rewrite(query: str) -> bool:
     return len(words) <= 5 or bool(_ANAPHORA_RE.search(query))
 
 
-def process_query(query: str) -> tuple[str, list[str]]:
+def process_query(query: str, session_id: str = "default") -> tuple[str, list[str]]:
     """Single Groq call — rewrites context-dependent follow-ups + generates variants."""
-    if not history or not _needs_history_rewrite(query):
+    sess_history = get_history(session_id)
+    if not sess_history or not _needs_history_rewrite(query):
         return query, [query]
 
-    context = "\n".join([f"{m['role']}: {m['content']}" for m in history[-4:]])
+    context = "\n".join([f"{m['role']}: {m['content']}" for m in sess_history[-4:]])
     prompt = f"""Given this conversation:
 {context}
 
 For this follow-up: "{query}"
 
 Return ONLY this JSON:
-{{"standalone": "rewritten standalone question using formal financial terminology", "variants": ["variant1", "variant2"]}}"""
+{{"standalone": "rewritten standalone question using exact terms/tables/figures from context", "variants": ["variant1", "variant2"]}}"""
 
     try:
         res = groq_chat(
             [{"role": "user", "content": prompt}],
-            max_tokens=150
+            max_tokens=200
         )
-        data = json.loads(res.choices[0].message.content.strip())
+        raw = res.choices[0].message.content.strip()
+        m = re.search(r"\{[\s\S]*\}", raw)
+        data = json.loads(m.group(0) if m else raw)
         standalone = data.get("standalone", query)
         variants = data.get("variants", [query])
         return standalone, [standalone] + variants
-    except:
+    except Exception:
         return query, [query]
 
 
@@ -139,8 +162,8 @@ def _collect_visual_evidence(rag_chunks: list[dict], standalone: str, collection
     return sources, abs_paths
 
 
-def build_context_with_visuals(query: str, collection_name: str):
-    standalone, variants = process_query(query)
+def build_context_with_visuals(query: str, collection_name: str, session_id: str = "default"):
+    standalone, variants = process_query(query, session_id=session_id)
     route = classify_query(standalone)
     print(f"[Route: {route}]")
 
@@ -243,20 +266,20 @@ FORMAT & PRESENTATION:
 NEVER ignore matching EXTRACTED TABLE DATA or VERIFIED CHART STATS when relevant."""
 
     messages = [{"role": "system", "content": system}]
-    messages += truncate_history(history)
+    messages += truncate_history(get_history(session_id))
     messages.append({"role": "user", "content": query})
     return messages, standalone, context_parts, visual_sources, visual_image_paths
 
 
-def build_context(query: str, collection_name: str):
-    messages, standalone, context_parts, _, _ = build_context_with_visuals(query, collection_name)
+def build_context(query: str, collection_name: str, session_id: str = "default"):
+    messages, standalone, context_parts, _, _ = build_context_with_visuals(
+        query, collection_name, session_id=session_id
+    )
     return messages, standalone, context_parts
 
 
-def ask(query: str, collection_name: str = "documents") -> str:
-    global history
-
-    messages, standalone, _ = build_context(query, collection_name)
+def ask(query: str, collection_name: str = "documents", session_id: str = "default") -> str:
+    messages, standalone, _ = build_context(query, collection_name, session_id=session_id)
 
     print("\nAssistant: ", end="", flush=True)
     full_response = ""
@@ -273,17 +296,19 @@ def ask(query: str, collection_name: str = "documents") -> str:
         full_response = res.choices[0].message.content
         print(full_response)
 
-    history.append({"role": "user", "content": query})
-    history.append({"role": "assistant", "content": full_response})
+    sess_history = get_history(session_id)
+    sess_history.append({"role": "user", "content": query})
+    sess_history.append({"role": "assistant", "content": full_response})
     return full_response
 
 
-def prepare_ask_stream(query: str, collection_name: str = "documents"):
+def prepare_ask_stream(query: str, collection_name: str = "documents", session_id: str = "default"):
     """Build context + visual evidence and return (token_generator, visual_sources)."""
-    messages, _, _, visual_sources, visual_image_paths = build_context_with_visuals(query, collection_name)
+    messages, _, _, visual_sources, visual_image_paths = build_context_with_visuals(
+        query, collection_name, session_id=session_id
+    )
 
     def _stream():
-        global history
         full_response = ""
         used_vlm = False
 
@@ -308,14 +333,15 @@ def prepare_ask_stream(query: str, collection_name: str = "documents"):
                 full_response += error_msg
                 yield error_msg
 
-        history.append({"role": "user", "content": query})
-        history.append({"role": "assistant", "content": full_response})
+        sess_history = get_history(session_id)
+        sess_history.append({"role": "user", "content": query})
+        sess_history.append({"role": "assistant", "content": full_response})
 
     return _stream(), visual_sources
 
 
-def ask_streaming(query: str, collection_name: str = "documents"):
-    stream_gen, _ = prepare_ask_stream(query, collection_name=collection_name)
+def ask_streaming(query: str, collection_name: str = "documents", session_id: str = "default"):
+    stream_gen, _ = prepare_ask_stream(query, collection_name=collection_name, session_id=session_id)
     for token in stream_gen:
         yield token
 
@@ -326,7 +352,7 @@ if __name__ == "__main__":
         query = input("You: ").strip()
         if query.lower() == "exit": break
         if query.lower() == "reset":
-            history = []
+            clear_history("default")
             print("Memory cleared.\n")
             continue
         if query: ask(query)

@@ -2,13 +2,14 @@ import sys, os
 sys.path.insert(0, r"C:\advanced-rag")
 
 import html as _html
-import time, json, re
+import time, json, re, uuid
 import pandas as pd
 import streamlit as st
 import requests
 import streamlit.components.v1 as components
 
 API = os.getenv("API_URL", "http://localhost:8000")
+UPLOAD_TYPES = ["pdf", "docx", "xlsx", "xlsm", "csv", "txt", "md", "markdown", "json", "png", "jpg", "jpeg", "webp"]
 
 st.set_page_config(page_title="RAGitus", layout="wide", initial_sidebar_state="expanded")
 
@@ -23,6 +24,10 @@ if "dark_mode" not in st.session_state:
     st.session_state.dark_mode = False
 if "active_doc" not in st.session_state:
     st.session_state.active_doc = None
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
+if "admin_token" not in st.session_state:
+    st.session_state.admin_token = ""
 
 def set_view(v):
     st.session_state.view = v
@@ -34,11 +39,11 @@ def new_chat():
     if st.session_state.messages:
         st.session_state.chat_history.append(list(st.session_state.messages))
     st.session_state.messages = []
-    requests.post(f"{API}/reset_memory")
+    requests.post(f"{API}/reset_memory", json={"session_id": st.session_state.session_id})
 
 def reset_memory():
     st.session_state.messages = []
-    requests.post(f"{API}/reset_memory")
+    requests.post(f"{API}/reset_memory", json={"session_id": st.session_state.session_id})
 
 def _get_display_tz():
     from datetime import timedelta, timezone
@@ -619,15 +624,16 @@ def render_progress(pct: int, label: str, target_ph=None):
     </div>""", unsafe_allow_html=True)
 
 def stream_upload(uploaded_file, on_event=None):
-    """Upload a PDF to the API and return (ok, collection_name, error_msg)."""
+    """Upload any supported document to the API and return (ok, collection_name, error_msg)."""
     uploaded_file.seek(0)
     upload_ok = False
     collection_name = None
     error_msg = None
+    mime_type = getattr(uploaded_file, "type", None) or "application/octet-stream"
     try:
         with requests.post(
             f"{API}/upload",
-            files={"file": (uploaded_file.name, uploaded_file, "application/pdf")},
+            files={"file": (uploaded_file.name, uploaded_file, mime_type)},
             stream=True,
             timeout=3600,
         ) as r:
@@ -687,9 +693,23 @@ if st.session_state.view == "documents":
             st.rerun()
 
         if st.button("Delete active document", key="del_doc"):
-            requests.delete(f"{API}/document/{selected_doc}")
-            st.session_state.active_doc = None
-            st.rerun()
+            del_r = requests.delete(
+                f"{API}/document/{selected_doc}",
+                headers={"X-Admin-Token": st.session_state.admin_token},
+                timeout=10,
+            )
+            if del_r.status_code == 403:
+                st.session_state.need_admin_token = True
+            else:
+                st.session_state.need_admin_token = False
+                st.session_state.active_doc = None
+                st.rerun()
+
+        if st.session_state.get("need_admin_token"):
+            st.warning("Deletion is admin-protected on this deployment. Enter Admin Token to delete:")
+            tok = st.text_input("Admin Token", type="password", key="admin_token_input")
+            if tok:
+                st.session_state.admin_token = tok
 
         try:
             vis_res = requests.get(f"{API}/visuals/{selected_doc}", timeout=5)
@@ -708,7 +728,7 @@ if st.session_state.view == "documents":
                         except requests.exceptions.RequestException:
                             pass
     else:
-        st.markdown(f'<p style="color:{T["text_dim"]};">No documents indexed yet. Upload a PDF from the chat view.</p>', unsafe_allow_html=True)
+        st.markdown(f'<p style="color:{T["text_dim"]};">No documents indexed yet. Upload a file from the chat view.</p>', unsafe_allow_html=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ── VIEW: HISTORY ─────────────────────────────────────────────────────────
@@ -1018,7 +1038,7 @@ else:
         prog_ph = st.empty()
         status_ph = st.empty()
         current_pct = [2]
-        render_progress(2, "Uploading PDF & starting parser...", target_ph=prog_ph)
+        render_progress(2, "Uploading document & starting parser...", target_ph=prog_ph)
 
         base_map = {"parsing": 2, "visuals": 18, "chunking": 45, "embedding": 52, "tables": 85, "indexing": 93}
         span_map = {"parsing": 0.16, "visuals": 0.27, "chunking": 0.07, "embedding": 0.33, "tables": 0.08, "indexing": 0.06}
@@ -1053,7 +1073,7 @@ else:
 
         if not doc_for_query:
             st.session_state.messages.append({"role": "user", "content": user_query, "ts": _time.time()})
-            st.session_state.messages.append({"role": "assistant", "content": "No document is indexed yet. Upload a PDF first.", "ts": _time.time()})
+            st.session_state.messages.append({"role": "assistant", "content": "No document is indexed yet. Upload a file first.", "ts": _time.time()})
             st.rerun()
             return
 
@@ -1066,7 +1086,16 @@ else:
         t_start = _time.perf_counter()
         last_paint = 0.0
         try:
-            with requests.post(f"{API}/ask", json={"question": user_query, "collection": doc_for_query}, stream=True, timeout=120) as r:
+            with requests.post(
+                f"{API}/ask",
+                json={
+                    "question": user_query,
+                    "collection": doc_for_query,
+                    "session_id": st.session_state.session_id,
+                },
+                stream=True,
+                timeout=120,
+            ) as r:
                 r.encoding = "utf-8"
                 raw_vis = r.headers.get("X-RAGitus-Visuals")
                 if raw_vis:
@@ -1168,9 +1197,13 @@ else:
             with l_doc:
                 _render_doc_selector_or_pill(docs, selected_doc, "landing")
             with l_up:
-                with st.popover("+ Upload PDF", use_container_width=True):
-                    uploaded = st.file_uploader("Select a PDF file", type=["pdf"], key="landing_upload")
-                    ingest_landing = bool(uploaded and st.button("Ingest PDF", use_container_width=True, key="ingest_btn"))
+                with st.popover("+ Upload File", use_container_width=True):
+                    uploaded = st.file_uploader(
+                        "PDF, Word, Excel, CSV, TXT, or Image",
+                        type=UPLOAD_TYPES,
+                        key="landing_upload",
+                    )
+                    ingest_landing = bool(uploaded and st.button("Ingest File", use_container_width=True, key="ingest_btn"))
         st.markdown('</div>', unsafe_allow_html=True)
         if ingest_landing and uploaded is not None:
             _run_ingest_ui(uploaded)
@@ -1202,9 +1235,13 @@ else:
             ingest_chat = False
             uploaded_chat = None
             with t_up:
-                with st.popover("+ PDF", use_container_width=True):
-                    uploaded_chat = st.file_uploader("Upload another PDF", type=["pdf"], key="chat_upload")
-                    ingest_chat = bool(uploaded_chat and st.button("Ingest PDF", use_container_width=True, key="ingest_chat_btn"))
+                with st.popover("+ File", use_container_width=True):
+                    uploaded_chat = st.file_uploader(
+                        "Upload PDF, Word, Excel, CSV, TXT, or Image",
+                        type=UPLOAD_TYPES,
+                        key="chat_upload",
+                    )
+                    ingest_chat = bool(uploaded_chat and st.button("Ingest File", use_container_width=True, key="ingest_chat_btn"))
         if ingest_chat and uploaded_chat is not None:
             _run_ingest_ui(uploaded_chat)
 
