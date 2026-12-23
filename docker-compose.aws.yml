@@ -29,8 +29,8 @@ services:
     image: ${ECR_IMAGE:?Set ECR_IMAGE to your AWS ECR image URI}
     container_name: ragitus-ui
     command: ["streamlit", "run", "ui/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
-    ports:
-      - "80:8501"
+    expose:
+      - "8501"
     environment:
       API_URL: http://api:8000
     depends_on:
@@ -44,6 +44,23 @@ services:
       start_period: 20s
     restart: unless-stopped
 
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: ragitus-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME:?Set DOMAIN_NAME in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      ui:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   ragitus_pdfs:
   ragitus_visuals:
@@ -51,3 +68,5 @@ volumes:
   ragitus_logs:
   ragitus_flashrank:
   ragitus_chroma_cache:
+  caddy_data:
+  caddy_config:

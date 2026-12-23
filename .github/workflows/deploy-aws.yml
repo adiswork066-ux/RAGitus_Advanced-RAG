@@ -1,0 +1,104 @@
+name: Build, Scan & Deploy RAGitus to AWS
+
+on:
+  push:
+    branches:
+      - devops-setup
+  workflow_dispatch:
+
+env:
+  ECR_REPOSITORY: ragitus
+
+jobs:
+  test:
+    name: Smoke & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.docker.txt
+
+      - name: Syntax check and run smoke tests
+        env:
+          GROQ_API_KEY: "ci-test-placeholder"
+        run: |
+          python -m py_compile config.py api/main.py ingestion/embedder.py ingestion/parser.py ingestion/chunker.py ingestion/table_extractor.py ingestion/visual_extractor.py llm/classifier.py llm/generator.py llm/vlm_client.py retrieval/retriever.py ui/app.py
+          python -m unittest discover -s tests -v
+
+  build-scan-deploy:
+    name: Build, Trivy Scan, Push ECR & Deploy EC2
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build Docker image
+        id: build-img
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          TAG="sha-${SHORT_SHA:0:7}"
+          echo "image_sha=$REGISTRY/$ECR_REPOSITORY:$TAG" >> "$GITHUB_OUTPUT"
+          echo "image_latest=$REGISTRY/$ECR_REPOSITORY:latest" >> "$GITHUB_OUTPUT"
+          docker build -t "$REGISTRY/$ECR_REPOSITORY:$TAG" -t "$REGISTRY/$ECR_REPOSITORY:latest" .
+
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+
+      - name: Trivy IaC & Filesystem Scan
+        run: |
+          trivy config --severity HIGH,CRITICAL --exit-code 1 .
+          trivy fs --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 .
+
+      - name: Trivy Container Image Scan
+        run: |
+          trivy image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 "${{ steps.build-img.outputs.image_sha }}"
+
+      - name: Push image to Amazon ECR
+        run: |
+          docker push "${{ steps.build-img.outputs.image_sha }}"
+          docker push "${{ steps.build-img.outputs.image_latest }}"
+
+      - name: Deploy to EC2 via AWS SSM
+        env:
+          EC2_ID: ${{ vars.EC2_INSTANCE_ID }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_SHA: ${{ steps.build-img.outputs.image_sha }}
+        run: |
+          PARAMS=$(jq -nc --arg cmd "set -e; cd /home/ubuntu; aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_REGISTRY; sed -i \"s|^ECR_IMAGE=.*|ECR_IMAGE=$IMAGE_SHA|\" /home/ubuntu/.env; docker compose --env-file /home/ubuntu/.env -f /home/ubuntu/docker-compose.aws.yml pull api ui; docker compose --env-file /home/ubuntu/.env -f /home/ubuntu/docker-compose.aws.yml up -d; docker image prune -f" '{commands: [$cmd]}')
+          if ! CMD_ID=$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --instance-ids "$EC2_ID" \
+            --parameters "$PARAMS" \
+            --query "Command.CommandId" \
+            --output text 2>&1); then
+            echo "::notice::SSM deploy skipped (EC2 may be stopped): $CMD_ID"
+            exit 0
+          fi
+          echo "Triggered SSM Command: $CMD_ID"
+          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$EC2_ID"
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$EC2_ID" --query "[Status, StandardOutputContent, StandardErrorContent]" --output text
