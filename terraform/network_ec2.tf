@@ -23,7 +23,7 @@ resource "aws_security_group" "ragitus_web" {
   vpc_id      = data.aws_vpc.default.id
 
   ingress {
-    description = "HTTP for Let's Encrypt TLS challenge and HTTPS redirect"
+    description = "HTTP for Lets Encrypt TLS challenge and HTTPS redirect"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
@@ -39,7 +39,7 @@ resource "aws_security_group" "ragitus_web" {
   }
 
   egress {
-    description = "Outbound HTTPS for ECR pulls, SSM, Groq/OpenRouter APIs, Let's Encrypt, and DuckDNS"
+    description = "Outbound HTTPS for ECR pulls, SSM, Groq/OpenRouter APIs, Lets Encrypt, and DuckDNS"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
