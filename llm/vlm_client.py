@@ -121,7 +121,7 @@ def _build_payload(
     return payload
 
 
-def _post_openrouter(api_key: str, payload: dict, timeout: int, stream: bool):
+def _post_openrouter(api_key: str, payload: dict, timeout, stream: bool):
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -140,7 +140,8 @@ def call_vlm(
     image_paths: list[str] | None = None,
     max_tokens: int = 900,
     temperature: float = 0.1,
-    timeout: int = 35,
+    timeout: int = 20,
+    total_budget: float = 35.0,
 ) -> tuple[str, str]:
     """Call OpenRouter VLM with fast-mode reasoning control, cooldown, and model fallback."""
     api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
@@ -151,8 +152,14 @@ def call_vlm(
 
     multimodal_messages = attach_images_to_messages(messages, image_paths or [])
     last_err = None
+    deadline = time.monotonic() + total_budget
 
     for model in _model_candidates():
+        remaining = deadline - time.monotonic()
+        if remaining < 4.0:
+            last_err = last_err or "VLM total timeout budget exhausted"
+            break
+        per_req_timeout = (6, max(5, min(timeout, int(remaining))))
         payload = _build_payload(
             model=model,
             messages=multimodal_messages,
@@ -162,10 +169,10 @@ def call_vlm(
             disable_reasoning=True,
         )
         try:
-            resp = _post_openrouter(api_key, payload, timeout=timeout, stream=False)
+            resp = _post_openrouter(api_key, payload, timeout=per_req_timeout, stream=False)
             if resp.status_code == 400 and "reasoning" in payload:
                 payload.pop("reasoning", None)
-                resp = _post_openrouter(api_key, payload, timeout=timeout, stream=False)
+                resp = _post_openrouter(api_key, payload, timeout=per_req_timeout, stream=False)
 
             if not resp.ok:
                 err_body = resp.text[:220]
@@ -198,9 +205,10 @@ def stream_vlm(
     image_paths: list[str] | None = None,
     max_tokens: int = 1024,
     temperature: float = 0.1,
-    timeout: int = 45,
+    timeout: int = 15,
+    total_budget: float = 25.0,
 ):
-    """Stream tokens from OpenRouter VLM with cooldown and model fallback before any token is emitted."""
+    """Stream tokens from OpenRouter VLM within a bounded budget before falling back to Groq."""
     api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY is not set.")
@@ -209,8 +217,14 @@ def stream_vlm(
 
     multimodal_messages = attach_images_to_messages(messages, image_paths or [])
     last_err = None
+    deadline = time.monotonic() + total_budget
 
     for model in _model_candidates():
+        remaining = deadline - time.monotonic()
+        if remaining < 4.0:
+            last_err = last_err or "VLM stream budget exhausted"
+            break
+        per_req_timeout = (6, max(5, min(timeout, int(remaining))))
         payload = _build_payload(
             model=model,
             messages=multimodal_messages,
@@ -221,7 +235,7 @@ def stream_vlm(
         )
 
         def _open_stream(req_payload):
-            return _post_openrouter(api_key, req_payload, timeout=timeout, stream=True)
+            return _post_openrouter(api_key, req_payload, timeout=per_req_timeout, stream=True)
 
         try:
             resp = _open_stream(payload)
@@ -241,6 +255,9 @@ def stream_vlm(
 
                 emitted_any = False
                 for raw_line in resp.iter_lines(decode_unicode=True):
+                    if not emitted_any and time.monotonic() > deadline:
+                        last_err = f"{model} timed out waiting for first content token"
+                        break
                     if not raw_line:
                         continue
                     line = raw_line.strip()

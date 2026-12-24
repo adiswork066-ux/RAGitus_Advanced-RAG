@@ -337,6 +337,37 @@ class SmokeTests(unittest.TestCase):
                 self.assertEqual(_get_embedding_function(), "ollama_ef")
                 m_oll.assert_called_once()
 
+    def test_visual_routing_skips_vlm_on_text_and_respects_budget(self):
+        from llm.generator import _collect_visual_evidence
+        from llm.vlm_client import stream_vlm
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            img_p = os.path.join(tmpdir, "page_1_fig_1.png")
+            with open(img_p, "wb") as f:
+                f.write(b"fake")
+            chunks = [
+                {"text": "Cloud computing definition...", "metadata": {"chunk_type": "text"}},
+                {
+                    "text": "Diagram overview",
+                    "metadata": {"chunk_type": "visual", "image_path": "demo/page_1_fig_1.png", "page_num": 1},
+                },
+                {"text": "Examples include IaaS...", "metadata": {"chunk_type": "text"}},
+            ]
+            with patch("llm.generator.resolve_visual_abs_path", return_value=img_p):
+                # Pure text question should not trigger slow VLM image calls for an incidental visual chunk.
+                src_text, paths_text = _collect_visual_evidence(chunks, "What is cloud computing?", "demo")
+                self.assertEqual((src_text, paths_text), ([], []))
+                # Explicit visual question still attaches the visual proof.
+                src_vis, paths_vis = _collect_visual_evidence(chunks, "Explain Figure 1 diagram", "demo")
+                self.assertEqual(len(src_vis), 1)
+                self.assertEqual(paths_vis, [img_p])
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}):
+            with patch("llm.vlm_client._post_openrouter", side_effect=TimeoutError("stalled")) as m_post:
+                with self.assertRaises(RuntimeError):
+                    list(stream_vlm([{"role": "user", "content": "hi"}], timeout=5, total_budget=0.0))
+                m_post.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

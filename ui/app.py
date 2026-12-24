@@ -1094,7 +1094,7 @@ else:
                     "session_id": st.session_state.session_id,
                 },
                 stream=True,
-                timeout=120,
+                timeout=(10, 180),
             ) as r:
                 r.encoding = "utf-8"
                 raw_vis = r.headers.get("X-RAGitus-Visuals")

@@ -123,8 +123,10 @@ def _collect_visual_evidence(rag_chunks: list[dict], standalone: str, collection
         return [], []
 
     visual_intent = is_visual_query(standalone)
-    top_has_visual = any((c.get("metadata") or {}).get("chunk_type") == "visual" for c in rag_chunks[:4])
-    if not (visual_intent or top_has_visual):
+    top3_types = [((c.get("metadata") or {}).get("chunk_type") or "text") for c in rag_chunks[:3]]
+    # Only attach VLM images for explicit visual queries or when visual chunks clearly dominate top results.
+    visual_dominant = (top3_types[0] == "visual") and (top3_types.count("visual") >= 2 or len(top3_types) == 1)
+    if not (visual_intent or visual_dominant):
         return [], []
 
     # Allow up to 3 visuals when comparing multiple figures side by side.
