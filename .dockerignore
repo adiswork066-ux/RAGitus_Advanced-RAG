@@ -19,5 +19,7 @@ tests/
 DEVOPS_*.md
 AGENTS.md
 k8s/
+terraform/
+.github/
 .gitlab-ci.yml
 README.md

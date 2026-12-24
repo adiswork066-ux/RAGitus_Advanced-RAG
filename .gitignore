@@ -40,3 +40,10 @@ Thumbs.db
 *.swp
 
 ragas-env/
+
+# Terraform state & local provider cache (never commit state files)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

@@ -34,6 +34,17 @@ jobs:
           python -m py_compile config.py api/main.py ingestion/embedder.py ingestion/parser.py ingestion/chunker.py ingestion/table_extractor.py ingestion/visual_extractor.py llm/classifier.py llm/generator.py llm/vlm_client.py retrieval/retriever.py ui/app.py
           python -m unittest discover -s tests -v
 
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform Init & Validate
+        working-directory: terraform
+        run: |
+          terraform init -backend=false
+          terraform validate
+
   build-scan-deploy:
     name: Build, Trivy Scan, Push ECR & Deploy EC2
     needs: test
