@@ -1,6 +1,5 @@
-import sys, os, pickle, re, json, tempfile
+import os, pickle, re, tempfile
 from concurrent.futures import ThreadPoolExecutor
-sys.path.insert(0, r"C:\advanced-rag")
 
 from groq import Groq
 from dotenv import load_dotenv

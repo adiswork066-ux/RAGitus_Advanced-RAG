@@ -1,23 +1,20 @@
-import sys, os
-sys.path.insert(0, r"C:\advanced-rag")
+import os
 
 import html as _html
 import time, json, re, uuid
 import pandas as pd
 import streamlit as st
 import requests
-import streamlit.components.v1 as components
 
 API = os.getenv("API_URL", "http://localhost:8000")
 UPLOAD_TYPES = ["pdf", "docx", "xlsx", "xlsm", "csv", "txt", "md", "markdown", "json", "png", "jpg", "jpeg", "webp"]
 
 st.set_page_config(page_title="RAGitus", layout="wide", initial_sidebar_state="expanded")
 
-# ── Session State ─────────────────────────────────────────────────────────
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "chat_history" not in st.session_state:
-    st.session_state.chat_history = []  # list of past conversations
+    st.session_state.chat_history = []
 if "view" not in st.session_state:
     st.session_state.view = "chat"
 if "dark_mode" not in st.session_state:
@@ -62,7 +59,6 @@ def format_time(ts):
     from datetime import datetime
     return datetime.fromtimestamp(ts, tz=_DISPLAY_TZ).strftime("%I:%M %p")
 
-# ── Theme ─────────────────────────────────────────────────────────────────
 if st.session_state.dark_mode:
     T = {
         "bg": "#0B0B0F", "sidebar_bg": "#111114", "border": "#262730",
@@ -90,7 +86,6 @@ else:
         "kpi_bg": "#F8FAFC", "code_bg": "#F1F5F9",
     }
 
-# ── Fonts & CSS ─────────────────────────────────────────────────────────────
 st.markdown(
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
@@ -112,10 +107,8 @@ html, body, [data-testid="stAppViewContainer"] {{
     margin: 0 auto !important;
     padding: 1.1rem 1.5rem 2.5rem !important;
 }}
-[data-testid="stHeader"] {{ background-color: transparent !important; }}
 footer {{ display: none !important; }}
 
-/* ── Minimalist AI-Agent Sidebar ── */
 [data-testid="stSidebar"] {{
     background-color: {T['sidebar_bg']} !important;
     border-right: 1px solid {T['border']} !important;
@@ -161,12 +154,6 @@ footer {{ display: none !important; }}
 .stSidebar button:hover {{
     background: {T['surface_hover']} !important; color: {T['text']} !important;
 }}
-.stSidebar .nav-active button {{
-    background: {T['surface_hover']} !important;
-    border-color: {T['border']} !important;
-    color: {T['text']} !important;
-    font-weight: 600 !important;
-}}
 [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(.sidebar-footer-push) {{
     margin-top: auto !important;
     padding-top: 12px !important;
@@ -198,7 +185,6 @@ footer {{ display: none !important; }}
     font-size: 10.5px; color: {T['text_faint']}; line-height: 1.2; margin-top: 2px;
 }}
 
-/* ── Top Header Utility Bar ── */
 .status-pill {{
     display: inline-flex; align-items: center; gap: 8px;
     padding: 5px 13px; border-radius: 9999px;
@@ -220,13 +206,11 @@ footer {{ display: none !important; }}
     background: {T['surface_hover']} !important; color: {T['text']} !important;
 }}
 
-/* ── Hero Landing ── */
 .hero-wrapper {{ text-align: center; margin-top: 84px; margin-bottom: 26px; }}
 .hero-brand-name {{ font-size: 56px; font-weight: 700; color: {T['text']}; letter-spacing: -0.04em; line-height: 1; }}
 .hero-sub {{ font-size: 15px; color: {T['text_dim']}; margin-top: 12px; font-weight: 400; }}
 .console-container {{ max-width: 680px; margin: 0 auto 24px; padding: 0; }}
 
-/* ── Chat Input ── */
 [data-testid="stBottomBlockContainer"] {{
     background: transparent !important;
 }}
@@ -244,7 +228,6 @@ footer {{ display: none !important; }}
     color: {T['accent_text']} !important; width: 36px !important; height: 36px !important; border: none !important;
 }}
 
-/* ── Popover & File Uploader Clean Styling ── */
 [data-testid="stPopover"] > div > button {{
     border-radius: 9999px !important; border: 1px solid {T['border']} !important;
     background: {T['surface']} !important; color: {T['text_dim']} !important;
@@ -536,7 +519,6 @@ footer {{ display: none !important; }}
 </style>
 """, unsafe_allow_html=True)
 
-# ── Icons ─────────────────────────────────────────────────────────────────
 ICON_DOC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>'
 ICON_AI = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>'
 ICON_EYE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
@@ -549,7 +531,6 @@ SIDEBAR_ITEMS = [
     ("prompts", "Prompts"), ("analytics", "Analytics"), ("settings", "Settings"),
 ]
 
-# ── Fetch Documents ───────────────────────────────────────────────────────
 try:
     res = requests.get(f"{API}/documents", timeout=3)
     docs = res.json().get("documents", []) if res.ok else []
@@ -558,12 +539,10 @@ except requests.exceptions.RequestException:
     docs = []
     api_online = False
 
-# Set active doc
 if docs and st.session_state.active_doc not in docs:
     st.session_state.active_doc = docs[0]
 selected_doc = st.session_state.active_doc
 
-# ── Sidebar ───────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown(
         '<div class="sidebar-brand"><span class="sidebar-brand-text">RAGitus</span>'
@@ -589,7 +568,6 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-# ── Header ────────────────────────────────────────────────────────────────
 status_text = "All systems operational" if api_online else "Backend unreachable"
 status_color = "#10B981" if api_online else "#EF4444"
 
@@ -606,7 +584,6 @@ with top_r:
         toggle_theme()
         st.rerun()
 
-# ── Custom progress bar helper ────────────────────────────────────────────
 progress_placeholder = st.empty()
 
 def render_progress(pct: int, label: str, target_ph=None):
@@ -668,7 +645,6 @@ def stream_upload(uploaded_file, on_event=None):
         error_msg = "Stream ended before ingestion completed."
     return upload_ok, collection_name, error_msg
 
-# ── VIEW: DOCUMENTS ───────────────────────────────────────────────────────
 if st.session_state.view == "documents":
     st.markdown('<div style="max-width:720px;margin:32px auto;padding:0 20px;">', unsafe_allow_html=True)
     st.markdown(f'<h3 style="color:{T["text"]};font-weight:600;margin-bottom:6px;">Documents</h3>', unsafe_allow_html=True)
@@ -731,7 +707,6 @@ if st.session_state.view == "documents":
         st.markdown(f'<p style="color:{T["text_dim"]};">No documents indexed yet. Upload a file from the chat view.</p>', unsafe_allow_html=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
-# ── VIEW: HISTORY ─────────────────────────────────────────────────────────
 elif st.session_state.view == "history":
     st.markdown('<div style="max-width:720px;margin:32px auto;padding:0 20px;">', unsafe_allow_html=True)
     st.markdown(f'<h3 style="color:{T["text"]};font-weight:600;margin-bottom:16px;">History</h3>', unsafe_allow_html=True)
@@ -755,7 +730,6 @@ elif st.session_state.view == "history":
             </div>""", unsafe_allow_html=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
-# ── VIEW: ANALYTICS ───────────────────────────────────────────────────────
 elif st.session_state.view == "analytics":
     st.markdown('<div style="max-width:720px;margin:32px auto;padding:0 20px;">', unsafe_allow_html=True)
     st.markdown(f'<h3 style="color:{T["text"]};font-weight:600;margin-bottom:16px;">Analytics</h3>', unsafe_allow_html=True)
@@ -777,7 +751,6 @@ elif st.session_state.view == "analytics":
     </div>""", unsafe_allow_html=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
-# ── VIEW: SETTINGS ────────────────────────────────────────────────────────
 elif st.session_state.view == "settings":
     st.markdown('<div style="max-width:720px;margin:32px auto;padding:0 20px;">', unsafe_allow_html=True)
     st.markdown(f'<h3 style="color:{T["text"]};font-weight:600;margin-bottom:16px;">Settings</h3>', unsafe_allow_html=True)
@@ -789,17 +762,13 @@ elif st.session_state.view == "settings":
     st.code(API)
     st.markdown('</div>', unsafe_allow_html=True)
 
-# ── VIEW: PROMPTS / HELP ──────────────────────────────────────────────────
 elif st.session_state.view == "prompts":
     st.markdown('<div class="placeholder-panel"><h3>Prompts</h3><p>Saved prompt templates will appear here.</p></div>', unsafe_allow_html=True)
 
 elif st.session_state.view == "help":
     st.markdown('<div class="placeholder-panel"><h3>Help</h3><p>RAGitus — upload PDFs, then ask questions grounded in their content.</p></div>', unsafe_allow_html=True)
 
-# ── VIEW: CHAT ────────────────────────────────────────────────────────────
 else:
-    import time as _time
-
     _CITE_RE = re.compile(
         r"(\[(?:Fig(?:ure)?\.?\s*\d+[^\]\n]{0,40}|Source\s*\d+[^\]\n]{0,30}|Page\s*\d+[^\]\n]{0,20})\]"
         r"|\((?:Page\s*\d+|Fig(?:ure)?\.?\s*\d+[^\)\n]{0,25})\))",
@@ -955,7 +924,7 @@ else:
 
     def render_ai_message(msg: dict, msg_idx: int, doc_name: str):
         content = msg.get("content", "")
-        ts_str = format_time(msg.get("ts", _time.time()))
+        ts_str = format_time(msg.get("ts", time.time()))
         visuals = msg.get("visuals") or []
         elapsed = msg.get("elapsed")
         mode_html = (
@@ -1072,8 +1041,8 @@ else:
         )
 
         if not doc_for_query:
-            st.session_state.messages.append({"role": "user", "content": user_query, "ts": _time.time()})
-            st.session_state.messages.append({"role": "assistant", "content": "No document is indexed yet. Upload a file first.", "ts": _time.time()})
+            st.session_state.messages.append({"role": "user", "content": user_query, "ts": time.time()})
+            st.session_state.messages.append({"role": "assistant", "content": "No document is indexed yet. Upload a file first.", "ts": time.time()})
             st.rerun()
             return
 
@@ -1083,7 +1052,7 @@ else:
         answer_text = ""
         visual_sources = []
         stream_ph = None
-        t_start = _time.perf_counter()
+        t_start = time.perf_counter()
         last_paint = 0.0
         try:
             with requests.post(
@@ -1129,7 +1098,7 @@ else:
                                 )
                                 stream_ph = st.empty()
                         answer_text += chunk
-                        now = _time.perf_counter()
+                        now = time.perf_counter()
                         if now - last_paint >= 0.04:
                             stream_ph.markdown(_beautify_markdown(answer_text) + " ▌", unsafe_allow_html=True)
                             last_paint = now
@@ -1140,8 +1109,8 @@ else:
         if stream_ph is not None and answer_text:
             stream_ph.markdown(_beautify_markdown(answer_text), unsafe_allow_html=True)
 
-        elapsed = round(_time.perf_counter() - t_start, 2)
-        ts = _time.time()
+        elapsed = round(time.perf_counter() - t_start, 2)
+        ts = time.time()
         st.session_state.messages.append({"role": "user", "content": user_query, "ts": ts})
         st.session_state.messages.append({
             "role": "assistant",
@@ -1178,7 +1147,6 @@ else:
                 unsafe_allow_html=True,
             )
 
-    # ── Landing (no messages) ──
     if not st.session_state.messages:
         st.markdown(
             '<div class="hero-wrapper">'
@@ -1217,7 +1185,6 @@ else:
             run_query(query, selected_doc)
             st.markdown('</div>', unsafe_allow_html=True)
 
-    # ── Active chat ──
     else:
         with st.container(border=True):
             st.markdown('<span class="toolbar-marker"></span>', unsafe_allow_html=True)
@@ -1245,10 +1212,9 @@ else:
         if ingest_chat and uploaded_chat is not None:
             _run_ingest_ui(uploaded_chat)
 
-        # Messages
         st.markdown('<div class="chat-wrap">', unsafe_allow_html=True)
         for msg_idx, msg in enumerate(st.session_state.messages):
-            ts_str = format_time(msg.get("ts", _time.time()))
+            ts_str = format_time(msg.get("ts", time.time()))
             if msg["role"] == "user":
                 st.markdown(f"""
                 <div class="msg-user">

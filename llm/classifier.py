@@ -1,5 +1,4 @@
-import sys, os, re
-sys.path.insert(0, r"C:\advanced-rag")
+import os, re
 
 from groq import Groq
 from dotenv import load_dotenv
@@ -7,7 +6,6 @@ from dotenv import load_dotenv
 load_dotenv()
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-# Always unstructured — these never need SQLite
 UNSTRUCTURED_PATTERNS = [
     r'\b(address|location|headquarter|office)\b',
     r'\b(phone|telephone|contact|email)\b',
@@ -23,7 +21,6 @@ UNSTRUCTURED_PATTERNS = [
     r'\b(isin|cusip|par value|class of stock)\b',
 ]
 
-# Always structured — these always need SQLite
 STRUCTURED_PATTERNS = [
     r'\b(revenue|net sales|total sales)\b',
     r'\b(net income|net profit|profit after tax)\b',
@@ -40,7 +37,6 @@ STRUCTURED_PATTERNS = [
     r'\b(how much|how many|what was the|what were the|what is the total)\b.*\b(amount|figure|number|value)\b',
 ]
 
-# Hybrid triggers — needs both
 HYBRID_PATTERNS = [
     r'\b(why|reason|cause|because|drove|led to)\b.*\b(revenue|profit|income|sales|growth)\b',
     r'\b(revenue|profit|income|sales)\b.*\b(why|reason|cause|because|drove)\b',
@@ -51,7 +47,6 @@ HYBRID_PATTERNS = [
     r'\btable\s*[-.:#]?\s*\d+\b',
 ]
 
-# Visual intent patterns — route to hybrid + visual retrieval/re-inspection
 VISUAL_PATTERNS = [
     r'\b(fig(?:ure)?|chart|diagram|exhibit|graph|plot)\s*[-.:#]?\s*\d*\b',
     r'\b(flowchart|architecture|workflow|pipeline|schematic|blueprint|screenshot|image|photo|illustration)\b',
@@ -73,7 +68,6 @@ def classify_query(question: str) -> str:
     if is_visual_query(q):
         return "hybrid"
 
-    # Rule-based first — fast and reliable
     for pattern in HYBRID_PATTERNS:
         if re.search(pattern, q):
             return "hybrid"
@@ -86,7 +80,6 @@ def classify_query(question: str) -> str:
         if re.search(pattern, q):
             return "structured"
 
-    # Only fall back to LLM if no rule matched
     try:
         res = client.chat.completions.create(
             model="openai/gpt-oss-120b",

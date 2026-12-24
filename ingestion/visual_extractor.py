@@ -165,7 +165,6 @@ def _collect_page_candidates(page: fitz.Page, repeated_xrefs: set[int]) -> list[
     page_text = page.get_text("text") or ""
     raw_rects: list[tuple[fitz.Rect, str]] = []
 
-    # 1. Embedded raster images (photos, screenshots, exported plots)
     try:
         for info in page.get_image_info(xrefs=True):
             xref = info.get("xref", 0)
@@ -177,7 +176,6 @@ def _collect_page_candidates(page: fitz.Page, repeated_xrefs: set[int]) -> list[
     except Exception as exc:
         logger.debug(f"get_image_info failed on page {page.number + 1}: {exc}")
 
-    # 2. Vector-drawn charts, flowcharts, and architecture diagrams
     try:
         clusters = page.cluster_drawings()
         for cluster in clusters:
@@ -191,12 +189,10 @@ def _collect_page_candidates(page: fitz.Page, repeated_xrefs: set[int]) -> list[
     except Exception as exc:
         logger.debug(f"cluster_drawings failed on page {page.number + 1}: {exc}")
 
-    # 3. Scanned or visual-only page fallback
     if not raw_rects and (
         len(page_text.strip()) < 60
         or (CAPTION_RE.search(page_text) and len(page.get_drawings()) > 12)
     ):
-        # Capture meaningful interior content region.
         margin_x = page_rect.width * 0.04
         margin_y = page_rect.height * 0.04
         fallback_rect = fitz.Rect(

@@ -1,6 +1,3 @@
-import sys, os
-sys.path.insert(0, r"C:\advanced-rag")
-
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from config import CHUNK_SIZE, CHUNK_OVERLAP
 import re
@@ -120,7 +117,6 @@ def extract_metadata_chunk(parsed_doc: dict) -> list[dict]:
     filename = parsed_doc["filename"]
     chunks = []
 
-    # Cover page — first 3000 chars
     chunks.append({
         "chunk_id": f"{filename}__cover_page",
         "filename": filename,
@@ -130,7 +126,6 @@ def extract_metadata_chunk(parsed_doc: dict) -> list[dict]:
         "parse_method": parsed_doc["method"]
     })
 
-    # Last page — signatures, auditors
     chunks.append({
         "chunk_id": f"{filename}__last_page",
         "filename": filename,
@@ -140,7 +135,6 @@ def extract_metadata_chunk(parsed_doc: dict) -> list[dict]:
         "parse_method": parsed_doc["method"]
     })
 
-    # Scan full document for metadata keywords and extract surrounding context
     metadata_triggers = {
         "address": ["principal executive office", "address of principal", "headquarters"],
         "phone": ["telephone", "phone number", "area code"],
@@ -199,7 +193,6 @@ def chunk_document(parsed_doc: dict) -> list[dict]:
     raw_chunks = splitter.split_text(content)
     raw_chunks = [c for c in raw_chunks if len(c.strip()) > 100]
 
-    # Start with metadata chunks and whole intact table chunks
     chunks = extract_metadata_chunk(parsed_doc)
     chunks.extend(
         extract_table_chunks(
@@ -210,7 +203,6 @@ def chunk_document(parsed_doc: dict) -> list[dict]:
         )
     )
 
-    # Track page numbers sequentially across semantic chunks
     current_page = 1
     for i, chunk in enumerate(raw_chunks):
         text = chunk.strip()

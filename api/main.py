@@ -1,16 +1,15 @@
-import sys, os
-sys.path.insert(0, r"C:\advanced-rag")
+import os
 
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
-import hmac, re, shutil, json, queue, threading, chromadb, requests
+import hmac, re, json, queue, threading, chromadb, requests
 from ingestion.table_extractor import extract_tables
 
 from ingestion.parser import SUPPORTED_EXTENSIONS, parse_document_cached
 from ingestion.chunker import chunk_document
-from ingestion.embedder import embed_and_store, get_collection
+from ingestion.embedder import get_collection
 from ingestion.visual_extractor import (
     delete_collection_visuals,
     extract_visual_tables_to_sqlite,
@@ -18,8 +17,8 @@ from ingestion.visual_extractor import (
     resolve_visual_abs_path,
     visuals_to_chunks,
 )
-from llm.generator import ask, prepare_ask_stream
-from config import ENABLE_VISUAL_RAG, PDF_DIR, CHROMA_DIR, OLLAMA_URL, VISUAL_DIR
+from llm.generator import prepare_ask_stream
+from config import ENABLE_VISUAL_RAG, PDF_DIR, CHROMA_DIR, OLLAMA_URL
 
 app = FastAPI(title="Advanced RAG API")
 
@@ -128,7 +127,6 @@ async def upload_document(file: UploadFile = File(...)):
             return
 
         try:
-            # Step 1 — Parse text with live progress
             ext_label = ext.lstrip(".").upper() or "DOCUMENT"
             yield json.dumps({"stage": "parsing", "pct": 0, "msg": f"Parsing {ext_label}..."}) + "\n"
             parse_q: queue.Queue = queue.Queue()
@@ -160,7 +158,6 @@ async def upload_document(file: UploadFile = File(...)):
             parsed = parse_holder["parsed"]
             yield json.dumps({"stage": "parsing", "pct": 100, "msg": "Parsing complete"}) + "\n"
 
-            # Step 2 — Extract & analyze charts, diagrams, figures, images
             visuals = []
             if ENABLE_VISUAL_RAG:
                 yield json.dumps({"stage": "visuals", "pct": 0, "msg": "Detecting charts, diagrams & figures..."}) + "\n"
@@ -291,13 +288,11 @@ async def delete_document(
 
     client = chromadb.PersistentClient(path=CHROMA_DIR)
 
-    # 1 — Delete ChromaDB collection
     try:
         client.delete_collection(collection_name)
     except Exception:
         raise HTTPException(404, f"Collection '{collection_name}' not found.")
 
-    # 2 — Delete SQLite table rows
     try:
         conn = sqlite3.connect(DB_PATH)
         conn.execute("DELETE FROM financial_data WHERE collection_name = ?", (collection_name,))
@@ -306,13 +301,11 @@ async def delete_document(
     except Exception as e:
         print(f"SQLite cleanup warning: {e}")
 
-    # 3 — Delete BM25 cache
     from retrieval.retriever import get_bm25_path
     bm25_path = get_bm25_path(collection_name)
     if os.path.exists(bm25_path):
         os.remove(bm25_path)
 
-    # 4 — Delete uploaded file, cache files, and extracted visual crops
     matched_pdf_path = None
     for f in os.listdir(PDF_DIR):
         if os.path.splitext(f)[1].lower() in SUPPORTED_EXTENSIONS and sanitize_collection_name(f) == collection_name:

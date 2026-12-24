@@ -1,6 +1,5 @@
 import sys, os, re, time
 import json
-sys.path.insert(0, r"C:\advanced-rag")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from collections import OrderedDict, defaultdict
@@ -12,7 +11,7 @@ from dotenv import load_dotenv
 from retrieval.retriever import retrieve
 from ingestion.table_extractor import query_table
 from ingestion.visual_extractor import resolve_visual_abs_path
-from config import ENABLE_VISUAL_RAG, MEMORY_WINDOW, STREAM
+from config import ENABLE_VISUAL_RAG, STREAM
 
 load_dotenv()
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))

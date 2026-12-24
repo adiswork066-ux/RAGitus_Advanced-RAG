@@ -1,5 +1,4 @@
-import sys, os
-sys.path.insert(0, r"C:\advanced-rag")
+import os
 
 import chromadb
 from chromadb.utils import embedding_functions

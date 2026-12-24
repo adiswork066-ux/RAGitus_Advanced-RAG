@@ -1,5 +1,5 @@
 import sys, os, re, sqlite3
-sys.path.insert(0, r"C:\advanced-rag")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from loguru import logger
 from groq import Groq

@@ -1,7 +1,5 @@
 # DEVOPS_STATUS.md (live checklist and evidence log)
 
-Agent: update this file after every phase. Only record what you actually observed.
-
 **Date started:** 2026-12-07  |  **Resume due:** end of day 2026-12-07
 **Branch:** devops-setup  |  **Project:** RAGitus
 

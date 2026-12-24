@@ -1,6 +1,5 @@
 import sys, os, json, time, re
-sys.path.insert(0, r"C:\advanced-rag")
-sys.path.insert(0, r"C:\advanced-rag\llm")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import requests
 from groq import Groq
@@ -11,31 +10,8 @@ from config import LOG_DIR
 load_dotenv()
 logger.add(os.path.join(LOG_DIR, "eval.log"), rotation="10 MB")
 
-# ── Judge model configuration ────────────────────────────────────────────
-# The RAG pipeline itself still generates answers with Groq (llama-3.3-70b),
-# but the JUDGE should ideally be a different model family to avoid the
-# pipeline grading its own homework — correlated blind spots go undetected
-# when the same model both answers and scores.
-#
-# Default judge: NVIDIA NIM running DeepSeek V4 Pro.
-#   - Confirmed working end-to-end on this account (verified via direct
-#     PowerShell test before wiring in) — unlike Cerebras (402 on every
-#     model) and Gemini (AQ.-key auth rejected account-wide as of this
-#     writing), this one actually returns real responses.
-#   - Different model family from the Llama-based generator (genuine
-#     independence for judge scoring, not grading its own homework)
-#   - OpenAI-compatible endpoint, ~1,000 free inference credits on signup
-#   - Free-tier limit is ~40 RPM per NVIDIA's docs — paced conservatively
-#     below to stay well under that
-#
-# Set EVAL_JUDGE_PROVIDER to "openrouter" (default), "nvidia", "groq",
-# "cerebras", or "gemini". NVIDIA/Cerebras/Gemini paths are kept as options
-# but have each hit account-specific blockers on this setup (NVIDIA 429s
-# under load, Cerebras 402 on zai-glm-4.7, Gemini auth-key rejection) — see
-# their call functions below. OpenRouter is now the default because it
-# fronts multiple free-tier models behind one key, so a single model being
-# delisted or rate-limited doesn't take the whole eval down — see
-# OPENROUTER_MODELS below for the fallback chain.
+# Set EVAL_JUDGE_PROVIDER to "openrouter" (default), "nvidia", "groq", "cerebras", or "gemini".
+# Uses a separate model family from the generator to reduce self-grading bias; OpenRouter fronts multiple free models.
 JUDGE_PROVIDER = os.getenv("EVAL_JUDGE_PROVIDER", "openrouter")
 
 GROQ_MODEL = "openai/gpt-oss-120b"
@@ -147,7 +123,6 @@ TEST_SET = [
 ]
 
 
-# ── Judge call layer ─────────────────────────────────────────────────────
 
 def _groq_call(prompt: str, retries: int = 3) -> tuple[str, bool]:
     """Groq call with rate-limit retry. Returns (raw_text, is_fallback)."""
@@ -453,9 +428,6 @@ def score_with_fallback(prompt: str, fallback_value: float = 0.5) -> tuple[float
         return fallback_value, True, raw, source
     return parsed, False, raw, source
 
-
-# ── Metric scorers (each returns (score, was_fallback, raw_reasoning)) ───
-
 def score_faithfulness(question: str, answer: str, contexts: list[str]) -> tuple[float, bool, str, str]:
     """Are all claims in the answer grounded in the context? 1.0 = fully grounded."""
     ctx = "\n\n---\n\n".join(contexts[:5])[:3000]
@@ -567,9 +539,6 @@ SCORE: 0"""
 
     return round(relevant / len(contexts), 3), any_fallback, details
 
-
-# ── Pipeline runner ───────────────────────────────────────────────────────
-
 def run_pipeline(question: str, collection: str = "10-k-2025-as-filed") -> tuple[str, list[str]]:
     """
     Run the full RAG pipeline and return (answer, contexts) where `contexts`
@@ -660,9 +629,6 @@ def run_pipeline(question: str, collection: str = "10-k-2025-as-filed") -> tuple
         logger.error(f"Generation error: {e}")
 
     return answer, contexts
-
-
-# ── Evaluation loop ───────────────────────────────────────────────────────
 
 def run_evaluation(collection: str = "10-k-2025-as-filed"):
     judge_model_name = {

@@ -257,7 +257,6 @@ class SmokeTests(unittest.TestCase):
         from ingestion.parser import parse_document
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            # 1. TXT
             txt_p = os.path.join(tmpdir, "notes.txt")
             with open(txt_p, "w", encoding="utf-8") as f:
                 f.write("RAGitus supports multi-format uploads.")
@@ -265,7 +264,6 @@ class SmokeTests(unittest.TestCase):
             self.assertIn("[Page 1]", res_txt["content"])
             self.assertIn("multi-format uploads", res_txt["content"])
 
-            # 2. CSV -> Markdown pipe table -> SQLite
             csv_p = os.path.join(tmpdir, "revenue.csv")
             with open(csv_p, "w", encoding="utf-8") as f:
                 f.write("Segment,2024,2025\nCloud,1200,1850\n")
@@ -281,7 +279,6 @@ class SmokeTests(unittest.TestCase):
                 conn.commit()
                 conn.close()
 
-            # 3. XLSX
             xlsx_p = os.path.join(tmpdir, "metrics.xlsx")
             wb = openpyxl.Workbook()
             ws = wb.active
@@ -293,7 +290,6 @@ class SmokeTests(unittest.TestCase):
             self.assertIn("## Sheet: Summary", res_xlsx["content"])
             self.assertIn("| REPRISE | 29 |", res_xlsx["content"])
 
-            # 4. DOCX
             docx_p = os.path.join(tmpdir, "spec.docx")
             d = py_docx.Document()
             d.add_heading("Architecture Overview", level=1)
@@ -308,7 +304,6 @@ class SmokeTests(unittest.TestCase):
             self.assertIn("# Architecture Overview", res_docx["content"])
             self.assertIn("| SQLite | Tables |", res_docx["content"])
 
-            # 5. PNG image visual extraction
             png_p = os.path.join(tmpdir, "chart.png")
             im = Image.new("RGB", (320, 200), (255, 255, 255))
             dr = ImageDraw.Draw(im)

@@ -1,6 +1,3 @@
-import sys, os
-sys.path.insert(0, r"C:\advanced-rag")
-
 import csv, json, os, re, fitz, pytesseract
 from PIL import Image
 from loguru import logger
